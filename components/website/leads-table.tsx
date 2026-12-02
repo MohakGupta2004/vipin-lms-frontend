@@ -90,9 +90,9 @@ export function MasterclassLeadsTab({ courses }: { courses: string[] }) {
       <CardHeader className="space-y-3">
         <CardTitle>Masterclass leads</CardTitle>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm text-muted-foreground">
+          <label className="w-full text-sm text-muted-foreground sm:w-auto">
             Course
-            <Select className="mt-1 w-44" value={course} onChange={(e) => setCourse(e.target.value)}>
+            <Select className="mt-1 w-full sm:w-44" value={course} onChange={(e) => setCourse(e.target.value)}>
               <option value="">All courses</option>
               {courses.map((slug) => (
                 <option key={slug} value={slug}>
@@ -101,9 +101,9 @@ export function MasterclassLeadsTab({ courses }: { courses: string[] }) {
               ))}
             </Select>
           </label>
-          <label className="text-sm text-muted-foreground">
+          <label className="w-full text-sm text-muted-foreground sm:w-auto">
             Search
-            <Input className="mt-1 w-64" placeholder="Name, email or company" value={query} onChange={(e) => setQuery(e.target.value)} />
+            <Input className="mt-1 w-full sm:w-64" placeholder="Name, email or company" value={query} onChange={(e) => setQuery(e.target.value)} />
           </label>
           <CopyEmailsButton kind="masterclass" course={course || undefined} />
         </div>
@@ -138,7 +138,7 @@ export function MasterclassLeadsTab({ courses }: { courses: string[] }) {
                       {lead.email}
                     </p>
                   </TableCell>
-                  <TableCell className="max-w-0 px-3">
+                  <TableCell className="max-w-0 min-w-40 px-3">
                     <p className="truncate" title={leadCourseText(lead)}>
                       {leadCourseText(lead)}
                     </p>
@@ -204,7 +204,7 @@ export function FormsLeadsTab({ courses, leadsByKind }: { courses: string[]; lea
     <Card className="bg-white">
       <CardHeader className="space-y-3">
         <CardTitle>All forms</CardTitle>
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <ToggleGroup
             value={[kind]}
             onValueChange={(values: string[]) => {
@@ -226,9 +226,9 @@ export function FormsLeadsTab({ courses, leadsByKind }: { courses: string[]; lea
           </ToggleGroup>
 
           <div className="flex flex-wrap items-end gap-3">
-            <label className="text-sm text-muted-foreground">
+            <label className="w-full text-sm text-muted-foreground sm:w-auto">
               Course
-              <Select className="mt-1 w-44" value={course} onChange={(e) => setCourse(e.target.value)}>
+              <Select className="mt-1 w-full sm:w-44" value={course} onChange={(e) => setCourse(e.target.value)}>
                 <option value="">All courses</option>
                 {courses.map((slug) => (
                   <option key={slug} value={slug}>
@@ -238,9 +238,9 @@ export function FormsLeadsTab({ courses, leadsByKind }: { courses: string[]; lea
               </Select>
             </label>
 
-            <label className="text-sm text-muted-foreground">
+            <label className="w-full text-sm text-muted-foreground sm:w-auto">
               Search
-              <Input className="mt-1 w-64" placeholder="Name, email or company" value={query} onChange={(e) => setQuery(e.target.value)} />
+              <Input className="mt-1 w-full sm:w-64" placeholder="Name, email or company" value={query} onChange={(e) => setQuery(e.target.value)} />
             </label>
 
             {kind === "all" ? (
@@ -259,61 +259,66 @@ export function FormsLeadsTab({ courses, leadsByKind }: { courses: string[]; lea
         ) : items.length === 0 ? (
           <p className="text-sm text-muted-foreground">No form leads found.</p>
         ) : (
-          <Table>
-            <TableHeader className="bg-muted/60">
-              <TableRow className="hover:bg-transparent">
-                <TableHead className="px-3">Type</TableHead>
-                <TableHead className="px-3">Lead</TableHead>
-                <TableHead className="px-3">Course / Company</TableHead>
-                <TableHead className="px-3">Message</TableHead>
-                <TableHead className="px-3">Date</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+          <>
+            <ul className="space-y-3 md:hidden">
               {items.map((lead) => (
-                <TableRow key={lead.id}>
-                  <TableCell className="px-3">
-                    <Badge variant="secondary">{KIND_LABELS[lead.kind]}</Badge>
-                  </TableCell>
-                  <TableCell className="max-w-0 min-w-56 px-3">
-                    <p className="truncate text-heading" title={lead.name || lead.email}>
-                      {lead.name || "—"}
-                    </p>
-                    <p className="truncate text-xs text-muted-foreground" title={lead.email}>
-                      {lead.email}
-                    </p>
-                    {lead.phone && (
-                      <p className="truncate text-xs text-muted-foreground">
-                        <a href={`tel:${lead.phone}`} className="underline underline-offset-4">
-                          {lead.phone}
-                        </a>
-                      </p>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-0 px-3">
-                    {lead.kind === "firms" ? (
-                      <>
-                        <p className="truncate" title={lead.companyName || "—"}>
-                          {lead.companyName || "—"}
-                        </p>
-                        <p className="truncate text-xs text-muted-foreground">Team: {lead.teamSize || "—"}</p>
-                      </>
-                    ) : (
-                      <p className="truncate" title={leadCourseText(lead)}>
-                        {leadCourseText(lead)}
-                      </p>
-                    )}
-                  </TableCell>
-                  <TableCell className="max-w-0 px-3">
-                    <p className="line-clamp-2 text-xs text-muted-foreground" title={lead.message || ""}>
-                      {lead.message || "—"}
-                    </p>
-                  </TableCell>
-                  <TableCell className="px-3 text-xs text-muted-foreground">{dateText(lead.createdAt)}</TableCell>
-                </TableRow>
+                <FormLeadCard key={lead.id} lead={lead} />
               ))}
-            </TableBody>
-          </Table>
+            </ul>
+            <Table className="hidden md:table">
+              <TableHeader className="bg-muted/60">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="px-3">Type</TableHead>
+                  <TableHead className="px-3">Lead</TableHead>
+                  <TableHead className="px-3">Course / Company</TableHead>
+                  <TableHead className="px-3">Message</TableHead>
+                  <TableHead className="px-3">Date</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((lead) => (
+                  <TableRow key={lead.id}>
+                    <TableCell className="px-3">
+                      <Badge variant="secondary">{KIND_LABELS[lead.kind]}</Badge>
+                    </TableCell>
+                    <TableCell className="max-w-0 min-w-56 px-3">
+                      <p className="truncate text-heading" title={lead.name || lead.email}>
+                        {lead.name || "—"}
+                      </p>
+                      <p className="truncate text-xs text-muted-foreground" title={lead.email}>
+                        {lead.email}
+                      </p>
+                      {lead.phone && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          <a href={`tel:${lead.phone}`} className="underline underline-offset-4">
+                            {lead.phone}
+                          </a>
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="max-w-0 min-w-40 px-3">
+                      {lead.kind === "firms" ? (
+                        <>
+                          <p className="truncate" title={lead.companyName || "—"}>
+                            {lead.companyName || "—"}
+                          </p>
+                          <p className="truncate text-xs text-muted-foreground">Team: {lead.teamSize || "—"}</p>
+                        </>
+                      ) : (
+                        <p className="truncate" title={leadCourseText(lead)}>
+                          {leadCourseText(lead)}
+                        </p>
+                      )}
+                    </TableCell>
+                    <TableCell className="min-w-72 max-w-md px-3">
+                      <p className="text-xs break-words whitespace-pre-wrap text-muted-foreground">{lead.message || "—"}</p>
+                    </TableCell>
+                    <TableCell className="px-3 text-xs text-muted-foreground">{dateText(lead.createdAt)}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </>
         )}
 
         <Pager page={page} maxPage={maxPage} onPage={setPage} />
@@ -322,9 +327,40 @@ export function FormsLeadsTab({ courses, leadsByKind }: { courses: string[]; lea
   )
 }
 
+function leadDetailText(lead: SiteLead) {
+  if (lead.kind === "firms") {
+    return `${lead.companyName || "—"} · Team: ${lead.teamSize || "—"}`
+  }
+  return leadCourseText(lead)
+}
+
+function FormLeadCard({ lead }: { lead: SiteLead }) {
+  return (
+    <li className="space-y-2 rounded-lg border border-border p-3">
+      <div className="flex items-center justify-between gap-2">
+        <Badge variant="secondary">{KIND_LABELS[lead.kind]}</Badge>
+        <time className="text-xs text-muted-foreground">{dateText(lead.createdAt)}</time>
+      </div>
+      <div className="space-y-0.5">
+        <p className="break-words text-heading">{lead.name || "—"}</p>
+        <a href={`mailto:${lead.email}`} className="block text-xs break-all text-muted-foreground underline underline-offset-4">
+          {lead.email}
+        </a>
+        {lead.phone && (
+          <a href={`tel:${lead.phone}`} className="block text-xs text-muted-foreground underline underline-offset-4">
+            {lead.phone}
+          </a>
+        )}
+      </div>
+      <p className="text-xs break-words text-muted-foreground">{leadDetailText(lead)}</p>
+      {lead.message && <p className="rounded-md bg-muted/60 p-2 text-sm break-words whitespace-pre-wrap text-heading">{lead.message}</p>}
+    </li>
+  )
+}
+
 function Pager({ page, maxPage, onPage }: { page: number; maxPage: number; onPage: (page: number) => void }) {
   return (
-    <div className="flex items-center justify-between">
+    <div className="flex flex-wrap items-center justify-between gap-2">
       <p className="text-xs text-muted-foreground">
         Page {page + 1} of {maxPage}
       </p>

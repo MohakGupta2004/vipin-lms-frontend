@@ -79,9 +79,9 @@ export function PhonesTab() {
       <CardHeader className="space-y-3">
         <CardTitle>Phone numbers</CardTitle>
         <div className="flex flex-wrap items-end gap-3">
-          <label className="text-sm text-muted-foreground">
+          <label className="w-full text-sm text-muted-foreground sm:w-auto">
             Form
-            <Select className="mt-1 w-44" value={kind} onChange={(e) => setKind(e.target.value as "all" | SiteLeadKind)}>
+            <Select className="mt-1 w-full sm:w-44" value={kind} onChange={(e) => setKind(e.target.value as "all" | SiteLeadKind)}>
               <option value="all">All forms</option>
               {KIND_ORDER.map((k) => (
                 <option key={k} value={k}>

@@ -148,30 +148,30 @@ export function VisitorsTab() {
                         setEvents(null)
                       }}
                     >
-                      <TableCell className="max-w-0 px-3 text-xs text-muted-foreground">
+                      <TableCell className="max-w-0 min-w-40 px-3 text-xs text-muted-foreground">
                         <p className="truncate" title={new Date(visitor.lastSeenAt).toLocaleString()}>
                           {new Date(visitor.lastSeenAt).toLocaleString()}
                         </p>
                       </TableCell>
-                      <TableCell className="max-w-0 px-3 text-xs text-muted-foreground">
+                      <TableCell className="max-w-0 min-w-40 px-3 text-xs text-muted-foreground">
                         <p className="truncate" title={new Date(visitor.firstSeenAt).toLocaleString()}>
                           {new Date(visitor.firstSeenAt).toLocaleString()}
                         </p>
                       </TableCell>
                       <TableCell className="px-3">{visitor.visitCount}</TableCell>
                       <TableCell className="px-3">{visitor.pageviews}</TableCell>
-                      <TableCell className="max-w-0 px-3">
+                      <TableCell className="max-w-0 min-w-36 px-3">
                         <p className="truncate text-xs">{visitor.deviceType || "Unknown"}</p>
                         <p className="truncate text-xs text-muted-foreground">
                           {visitor.browser || "Unknown"} · {visitor.os || "Unknown"}
                         </p>
                       </TableCell>
-                      <TableCell className="max-w-0 px-3">
+                      <TableCell className="max-w-0 min-w-40 px-3">
                         <p className="truncate text-xs" title={locationText(visitor)}>
                           {locationText(visitor)}
                         </p>
                       </TableCell>
-                      <TableCell className="max-w-0 px-3">
+                      <TableCell className="max-w-0 min-w-48 px-3">
                         <p className="truncate text-xs" title={referrerText(visitor.firstReferrer)}>
                           {referrerText(visitor.firstReferrer)}
                         </p>
@@ -184,7 +184,7 @@ export function VisitorsTab() {
                           {visitor.leadEmail || "—"}
                         </p>
                       </TableCell>
-                      <TableCell className="max-w-0 px-3">
+                      <TableCell className="max-w-0 min-w-36 px-3">
                         <p className="truncate font-mono text-xs" title={visitor.fingerprint || ""}>
                           {shortFingerprint(visitor.fingerprint)}
                         </p>
@@ -197,7 +197,7 @@ export function VisitorsTab() {
             </Table>
           )}
 
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
               Page {page + 1} of {maxPage}
             </p>

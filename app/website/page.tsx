@@ -125,7 +125,7 @@ function WebsiteInner() {
       )}
 
       <Tabs value={tab} onValueChange={onTab}>
-        <TabsList>
+        <TabsList className="rail w-full max-w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="masterclass">Masterclass</TabsTrigger>
           <TabsTrigger value="forms">Forms</TabsTrigger>

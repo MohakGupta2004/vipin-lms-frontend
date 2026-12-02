@@ -120,7 +120,7 @@ export function WebsiteOverview({ days, onDays, overview }: { days: number; onDa
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className="grid w-full grid-cols-2 gap-3 sm:w-auto sm:grid-cols-5">
           <Stat label="Unique" value={overview.uniqueVisitors} />
           <Stat label="New" value={overview.newVisitors} />
           <Stat label="Returning" value={overview.returningVisitors} />
