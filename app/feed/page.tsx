@@ -7,6 +7,7 @@ import {
   CardsIcon,
   CaretRightIcon,
   CheckIcon,
+  FilePdfIcon,
   CircleNotchIcon,
   ArchiveIcon,
   BroadcastIcon,
@@ -14,6 +15,7 @@ import {
   LockSimpleIcon,
   MegaphoneSimpleIcon,
   MoonStarsIcon,
+  NotePencilIcon,
   PlayIcon,
   SunHorizonIcon,
   SunIcon,
@@ -25,7 +27,8 @@ import { useCallback, useEffect, useState } from "react"
 
 import { AppShell, ErrorNote, PageTitle, errMsg } from "@/components/app-shell"
 import { AdminDashboard } from "@/components/admin-dashboard"
-import { StudyBand, deckHref, deckName } from "@/components/flashcard-links"
+import { deckHref, deckName } from "@/components/flashcard-links"
+import { PdfPreview } from "@/components/pdf-preview"
 import { Bar, Empty, Figures, Loading, ResumeBand, SectionHead } from "@/components/learning"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
@@ -39,10 +42,12 @@ import { cn } from "@/lib/utils"
 import {
   createPost,
   deletePost,
+  downloadNote,
   batchLabel,
   getMyFlashcards,
   getMyProgress,
   latestBatches,
+  listLessons,
   listCatalog,
   listMyCourses,
   listPosts,
@@ -55,6 +60,46 @@ import {
   type ProgressSummary,
   type User,
 } from "@/lib/api"
+
+type NoteItem = { id: string; title: string; lessonTitle: string; courseTitle: string }
+type NotesSummary = { count: number; recent: NoteItem[] }
+
+/**
+ * The newest notes as an inset grouped list, as in iOS Settings: one rounded card, a PDF tile and two lines of
+ * text per row, hairlines that start at the text, and a last row that opens the whole library. A tap opens the
+ * note itself, not a page that merely lists it.
+ */
+function NotesList({ notes, onOpen }: { notes: NotesSummary; onOpen: (n: NoteItem) => void }) {
+  const row = "group flex min-h-16 w-full touch-manipulation items-center gap-3.5 px-4 py-3 text-left transition-colors duration-100 active:bg-black/[0.05]"
+  return (
+    <ul className="overflow-hidden rounded-2xl bg-card shadow-[0_1px_2px_rgba(16,42,67,0.05),0_0_0_0.5px_rgba(16,42,67,0.06)]">
+      {notes.recent.map((n) => (
+        <li key={n.id} className="relative [&:not(:first-child)>span]:block">
+          <span aria-hidden="true" className="absolute top-0 right-0 left-[4.375rem] hidden h-px bg-border" />
+          <button type="button" onClick={() => onOpen(n)} className={row}>
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-teal/10 text-teal">
+              <FilePdfIcon weight="duotone" className="size-[22px]" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="line-clamp-2 text-[15px] leading-snug font-medium text-heading">{n.title}</span>
+              <span className="mt-0.5 block truncate text-[13px] text-muted-foreground">{n.lessonTitle}</span>
+            </span>
+            <CaretRightIcon weight="bold" className="size-3.5 shrink-0 text-heading/25" />
+          </button>
+        </li>
+      ))}
+      <li className="relative">
+        <span aria-hidden="true" className="absolute top-0 right-0 left-4 h-px bg-border" />
+        <Link href="/notes" className={cn(row, "min-h-12 py-2.5 text-[15px] font-medium text-primary")}>
+          <span className="flex-1">
+            {notes.count > notes.recent.length ? `See all ${notes.count} notes` : "Open notes"}
+          </span>
+          <CaretRightIcon weight="bold" className="size-3.5 shrink-0 text-primary/50" />
+        </Link>
+      </li>
+    </ul>
+  )
+}
 
 export default function FeedPage() {
   return (
@@ -78,6 +123,8 @@ function CourseFeed({ user }: { user: User }) {
   const [courses, setCourses] = useState<Course[]>([])
   const [progress, setProgress] = useState<ProgressSummary | null>(null)
   const [flashcards, setFlashcards] = useState<MyFlashcards | null>(null)
+  const [notes, setNotes] = useState<NotesSummary | null | false>(null) // false: could not be loaded
+  const [openNote, setOpenNote] = useState<NoteItem | null>(null)
   const [starter, setStarter] = useState<CatalogCourse[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -109,6 +156,30 @@ function CourseFeed({ user }: { user: User }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     load()
   }, [load])
+
+  // There is no "all my notes" endpoint: count them across the enrolled courses' lessons, off the main load so
+  // the page never waits on it. A failure just leaves the section out.
+  useEffect(() => {
+    if (canTeach || courses.length === 0) return
+    let cancelled = false
+    Promise.all(courses.map((c) => listLessons(c.id).catch(() => [])))
+      .then((all) => {
+        if (cancelled) return
+        const list = all.flatMap((ls) => ls.flatMap((l) => (l.notes ?? []).filter((n) => !n.locked).map((n) => ({ ...n, lessonTitle: l.title }))))
+        const title = (id: string) => courses.find((c) => c.id === id)?.title ?? ""
+        setNotes({
+          count: list.length,
+          recent: [...list]
+            .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
+            .slice(0, 3)
+            .map((n) => ({ id: n.id, title: n.title, lessonTitle: n.lessonTitle, courseTitle: title(n.courseId) })),
+        })
+      })
+      .catch(() => !cancelled && setNotes(false))
+    return () => {
+      cancelled = true
+    }
+  }, [canTeach, courses])
 
   const owned = new Set(courses.filter((c) => c.instructorId === user.id).map((c) => c.id))
   // Students open a course straight into its videos; owners go to the course page to manage it.
@@ -207,35 +278,29 @@ function CourseFeed({ user }: { user: User }) {
 
       {!canTeach && courses.length > 0 && (progress?.courseCount || flashcards) && <Rail progress={progress} flashcards={flashcards} />}
 
-      {!canTeach && flashcards && courses.length > 0 && (
+      {!canTeach && notes !== false && courses.length > 0 && (
         <section className="space-y-4 xl:hidden">
-          <SectionHead
-            title="Flashcards"
-            aside={
-              flashcards.decks.length > 0 && (
-                <Link href="/flashcards" className="-m-2 inline-block p-2 hover:text-heading hover:underline">
-                  All decks
-                </Link>
-              )
-            }
-          />
-          {flashcards.decks.length > 0 ? (
-            <StudyBand deck={flashcards.recent} />
+          <SectionHead title="Notes" aside={notes && notes.count > 0 && <span className="tnum">{notes.count}</span>} />
+          {notes === null ? (
+            <Skeleton className="h-[11.75rem] rounded-2xl" />
+          ) : notes.recent.length > 0 ? (
+            <NotesList notes={notes} onOpen={setOpenNote} />
           ) : (
             <>
-              <Empty icon={CardsIcon} title="No flashcards yet" text="Your instructors haven't published any. They'll show up here for quick revision." className="md:hidden" />
+              <Empty icon={NotePencilIcon} title="No notes yet" text="Your instructors haven't shared any. They'll show up here for quick revision." className="md:hidden" />
               {/* Desktop: a quiet one-line notice rather than a tall empty box. */}
               <div className="leaf hidden items-center gap-4 bg-white px-5 py-4 shadow-(--shadow-surface) md:flex">
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-[12px_4px_12px_4px] bg-[#E5EEE6] text-[#264536]">
-                  <CardsIcon weight="duotone" className="size-5" />
+                  <NotePencilIcon weight="duotone" className="size-5" />
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[14px] font-semibold text-heading">No flashcards yet</p>
-                  <p className="text-[13px] text-heading/55">Your instructors haven&apos;t published any. They&apos;ll show up here for quick revision.</p>
+                  <p className="text-[14px] font-semibold text-heading">No notes yet</p>
+                  <p className="text-[13px] text-heading/55">Your instructors haven&apos;t shared any. They&apos;ll show up here for quick revision.</p>
                 </div>
               </div>
             </>
           )}
+          {openNote && <PdfPreview title={openNote.title} load={() => downloadNote(openNote.id)} onClose={() => setOpenNote(null)} />}
         </section>
       )}
 

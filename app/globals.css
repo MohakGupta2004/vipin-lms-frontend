@@ -233,6 +233,12 @@ button, a, [role="button"] { touch-action: manipulation; }
   mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent);
 }
 
+/* The dock's "more tabs" buttons (right: --more, left: --less): --more (0–1) is set by app-shell from how far is left to scroll, and it
+   stops taking taps once the strip is at its end. */
+.dock-more { opacity: var(--more, 0); }
+.dock-less { opacity: var(--less, 0); }
+[data-end="true"] > .dock-more, [data-start="true"] > .dock-less { pointer-events: none; }
+
 input[type="checkbox"], input[type="radio"] { accent-color: hsl(var(--teal)); }
 /* Whole-card targets: phones have no hover, so the card answers the finger with a small press. A card whose
    link is stretched over it (after:inset-0) marks that link .tap-link so pressing anywhere presses the card. */

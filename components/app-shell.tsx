@@ -4,6 +4,8 @@ import {
   ArrowLeftIcon,
   BookOpenTextIcon,
   CardsIcon,
+  CaretLeftIcon,
+  CaretRightIcon,
   ChartBarIcon,
   CaretUpDownIcon,
   ChartLineUpIcon,
@@ -417,6 +419,18 @@ function glidePill(el: HTMLElement, to: number) {
   )
 }
 
+// The phone dock leads with what students reach for most: Explore and Notes take the places Diagnostic and
+// Cards held in the five that show; those two, and Progress, wait a swipe to the right. The sidebar keeps NAV's order.
+const DOCK_ORDER: Partial<Record<Role, string[]>> = {
+  student: ["/feed", "/learn", "/practice", "/notes", "/explore", "/progress", "/diagnostic", "/flashcards"],
+}
+
+function dockTabs(role: Role) {
+  const order = DOCK_ORDER[role]
+  if (!order) return NAV[role]
+  return [...NAV[role]].sort((a, b) => order.indexOf(a.href) - order.indexOf(b.href))
+}
+
 // Every tab shows at once when each still gets a comfortable touch target. On a narrower phone five whole
 // tabs show and the strip scrolls, a tab at a time, to the rest; a tab is never left cut in half.
 const DOCK_FIT = 5
@@ -424,6 +438,8 @@ const DOCK_MIN_TAB = 56
 
 // How far the strip was scrolled on the previous page, so the dock comes back exactly as it was left.
 let dockScroll = 0
+// The dock shows its one-time "there is more this way" nudge once per visit, not on every page.
+let dockHinted = false
 
 /**
  * Phones: every destination floats under the thumb in a glass capsule, like a native tab bar. When there
@@ -431,7 +447,7 @@ let dockScroll = 0
  * sidebar takes over.
  */
 function TabBar({ role, pathname }: { role: Role; pathname: string }) {
-  const tabs = NAV[role]
+  const tabs = dockTabs(role)
   const scrolls = tabs.length > DOCK_FIT
   const fit = Math.min(tabs.length, DOCK_FIT)
   const activeIdx = tabs.findIndex((t) => pathname.startsWith(t.href))
@@ -484,6 +500,24 @@ function TabBar({ role, pathname }: { role: Role; pathname: string }) {
     }
   }, [selected])
 
+  // Once, a moment after the dock first appears, the tabs drift left a little and settle back: the dock itself
+  // says it scrolls, the way a list peeks at its next row, so the hint needs no arrow of its own.
+  const rowRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const strip = stripRef.current
+    const row = rowRef.current
+    if (!scrolls || dockHinted || !strip || !row || strip.scrollLeft > 0) return
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const t = setTimeout(() => {
+      dockHinted = true
+      row.animate(
+        { transform: ["translateX(0)", "translateX(-22px)", "translateX(0)"], offset: [0, 0.4, 1] },
+        { duration: 1100, easing: "cubic-bezier(0.32, 0.72, 0, 1)" }
+      )
+    }, 900)
+    return () => clearTimeout(t)
+  }, [scrolls])
+
   const item =
     "group relative z-10 flex w-(--tab) shrink-0 snap-start flex-col items-center justify-center gap-[3px] rounded-full py-1.5 text-[10px] font-semibold tracking-[0.01em] transition-colors duration-200"
   const icon =
@@ -503,7 +537,11 @@ function TabBar({ role, pathname }: { role: Role; pathname: string }) {
         aria-label="Main"
         className="tab-bar fixed inset-x-3 bottom-[max(0.625rem,env(safe-area-inset-bottom))] z-30 md:hidden"
       >
-        <div className="glass rounded-full p-1">
+        <div
+          className="glass relative rounded-full p-1"
+          data-start="true"
+          style={{ "--more": scrolls ? 1 : 0, "--less": 0 } as React.CSSProperties}
+        >
           <div
             ref={stripRef}
             onScroll={(e) => {
@@ -516,7 +554,7 @@ function TabBar({ role, pathname }: { role: Role; pathname: string }) {
               scrolls && "rail snap-x snap-mandatory overflow-x-auto"
             )}
           >
-            <div className="relative flex w-max [--tab:calc(100cqw/var(--across))]">
+            <div ref={rowRef} className="relative flex w-max [--tab:calc(100cqw/var(--across))]">
               <span
                 ref={pillRef}
                 aria-hidden="true"
@@ -542,6 +580,33 @@ function TabBar({ role, pathname }: { role: Role; pathname: string }) {
               })}
             </div>
           </div>
+          {/* The edge fade already says tabs continue; these small frosted buttons are the tappable form of that.
+              The right one carries the strip to the rest, the left one back to the start, and each steps away
+              once there is nothing more that way. */}
+          {scrolls &&
+            (["less", "more"] as const).map((way) => {
+              const Caret = way === "more" ? CaretRightIcon : CaretLeftIcon
+              return (
+                <button
+                  key={way}
+                  type="button"
+                  aria-label={way === "more" ? "More tabs" : "Back to the first tabs"}
+                  tabIndex={-1}
+                  onClick={() => {
+                    const strip = stripRef.current
+                    if (!strip) return
+                    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches
+                    strip.scrollTo({ left: way === "more" ? strip.scrollWidth : 0, behavior: reduced ? "auto" : "smooth" })
+                  }}
+                  className={cn(
+                    "absolute top-1/2 flex size-[22px] -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-heading/50 shadow-[0_0_0_0.5px_rgba(16,42,67,0.12),0_1px_3px_rgba(16,42,67,0.14)] transition-[opacity,transform] duration-200 ease-(--ease-out) before:absolute before:-inset-2 before:content-[''] active:scale-90",
+                    way === "more" ? "dock-more right-2" : "dock-less left-2"
+                  )}
+                >
+                  <Caret weight="bold" className="size-2.5" />
+                </button>
+              )
+            })}
         </div>
       </nav>
     </>
@@ -557,6 +622,15 @@ function fadeEdges(strip: HTMLElement) {
   const fade = (px: number) => `${Math.max(0, Math.min(16, px))}px`
   strip.style.setProperty("--fade-l", fade(strip.scrollLeft))
   strip.style.setProperty("--fade-r", fade(max - strip.scrollLeft))
+  // The "more" hint belongs to the capsule around the strip; it dissolves as the last tab comes into reach.
+  const left = max - strip.scrollLeft
+  strip.parentElement?.style.setProperty("--more", String(Math.max(0, Math.min(1, left / 24))))
+  const from = strip.scrollLeft
+  strip.parentElement?.style.setProperty("--less", String(Math.max(0, Math.min(1, from / 24))))
+  if (strip.parentElement) {
+    strip.parentElement.dataset.end = left <= 1 ? "true" : "false"
+    strip.parentElement.dataset.start = from <= 1 ? "true" : "false"
+  }
 }
 
 // Where the sidebar's selection pill sat on the previous page; like the tab bar's, it starts there and travels.
