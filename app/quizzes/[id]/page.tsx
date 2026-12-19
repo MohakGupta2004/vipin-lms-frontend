@@ -146,7 +146,7 @@ function QuizView() {
     ? `/practice?course=${quiz.courseId}&type=${quiz.type}`
     : "/practice"
 
-  // Where "back" leads for a student: the course (and on to Explore) or the player they came from, else the tests list.
+  // Where "back" leads for a student: the course (and on to Explore), else the tests list.
   const studentBack = !quiz
     ? undefined
     : from === "course"
@@ -154,12 +154,7 @@ function QuizView() {
           href: `/courses/${quiz.courseId}${via === "explore" ? "?from=explore" : ""}`,
           label: courseTitle ?? "Back to course",
         }
-      : from === "learn"
-        ? {
-            href: `/courses/${quiz.courseId}/learn${via === "explore" ? "?from=course&via=explore" : via === "course" ? "?from=course" : ""}`,
-            label: "Course player",
-          }
-        : { href: testsHref, label: "Practice section" }
+      : { href: testsHref, label: "Practice section" }
 
   return (
     <>

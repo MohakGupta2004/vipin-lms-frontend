@@ -37,16 +37,16 @@ const fromQuiz = (q: Quiz): Draft[] =>
     correct: Math.max(0, x.options.findIndex((o) => o.isCorrect)),
   }))
 
-/** Creates a quiz on `lessonId`, or edits `quiz` when given (the owner sees the answers). */
+/** Creates a quiz on `courseId`, or edits `quiz` when given (the owner sees the answers). */
 export function QuizBuilder({
-  lessonId,
+  courseId,
   quiz,
   initialType,
   liveBatches = [],
   onSaved,
   onCancel,
 }: {
-  lessonId?: string
+  courseId?: string
   quiz?: Quiz
   /** Starting type for a new quiz. */
   initialType?: QuizType
@@ -56,7 +56,7 @@ export function QuizBuilder({
   onCancel?: () => void
 }) {
   const editing = !!quiz
-  const key = quiz?.id ?? lessonId
+  const key = quiz?.id ?? courseId
   const [title, setTitle] = useState(quiz?.title ?? "")
   const [description, setDescription] = useState(quiz?.description ?? "")
   const [type, setType] = useState<QuizType>(quiz?.type ?? initialType ?? "mock_test")
@@ -106,7 +106,7 @@ export function QuizBuilder({
             tiers,
             ...(dirty ? { questions: payloadQuestions } : {}),
           })
-        : await createQuiz(lessonId!, {
+        : await createQuiz(courseId!, {
             type,
             title: title.trim(),
             description: description.trim(),

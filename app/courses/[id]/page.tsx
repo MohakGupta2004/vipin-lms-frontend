@@ -409,6 +409,10 @@ function CourseView() {
       </section>
       )}
 
+      {course && canSeeLessons && (
+        <CourseTests courseId={id} isOwner={isOwner} tier={tier} liveBatches={liveBatches} linkQuery={linkQuery} />
+      )}
+
       {canSeeLessons && (isOwner || (deckOf(null)?.cardCount ?? 0) > 0) && (
         <section className="space-y-3 pt-2 md:space-y-2.5">
           <h2 className="flex items-center gap-2 text-2xl font-semibold text-heading md:px-1 md:text-[1.375rem] md:tracking-[-0.02em]">
@@ -581,6 +585,75 @@ function NewLesson({ courseId, liveBatches, onCreated }: { courseId: string; liv
   )
 }
 
+/** Every test of the course: practice tests, then mock tests. The owner creates them here. */
+function CourseTests({
+  courseId,
+  isOwner,
+  tier,
+  liveBatches,
+  linkQuery,
+}: {
+  courseId: string
+  isOwner: boolean
+  tier: Tier
+  liveBatches: CourseT[]
+  linkQuery: string
+}) {
+  // null while loading.
+  const [quizzes, setQuizzes] = useState<Quiz[] | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    listQuizzes(courseId).then(setQuizzes).catch((e) => setError(errMsg(e)))
+  }, [courseId])
+
+  return (
+    <section className="space-y-3 pt-2 md:space-y-2.5">
+      <h2 className="flex items-center gap-2 text-2xl font-semibold text-heading md:px-1 md:text-[1.375rem] md:tracking-[-0.02em]">
+        <ListChecksIcon className="size-6 text-teal md:hidden" />
+        Tests
+      </h2>
+      <div className="space-y-3 rounded-lg border border-border bg-white p-4 shadow-[0_1px_2px_rgba(10,37,64,0.05)] sm:p-6 md:rounded-2xl md:border-transparent md:px-6 md:py-5 md:shadow-(--shadow-surface)">
+        <ErrorNote error={error} />
+        {!quizzes && !error && (
+          <p className="flex items-center gap-2 text-sm text-gray-500">
+            <CircleNotchIcon className="size-4 animate-spin" /> Loading…
+          </p>
+        )}
+        {quizzes && (
+          <div className="inset-box flex flex-col gap-3 md:gap-0">
+            {quizzes.length === 0 && (
+              <p className="rounded-md border border-dashed border-border bg-white px-4 py-5 text-center text-sm text-muted-foreground">
+                No tests yet.
+              </p>
+            )}
+            <QuizList quizzes={quizzes} tier={tier} owner={isOwner} linkQuery={linkQuery} inset />
+            {isOwner && !creating && (
+              <button type="button" className="inset-add" onClick={() => setCreating(true)}>
+                <PlusIcon weight="bold" /> New test
+              </button>
+            )}
+          </div>
+        )}
+        {isOwner && quizzes && (
+          <Button variant="outline" size="sm" className="md:hidden" onClick={() => setCreating(!creating)}>
+            <PlusIcon /> New test
+          </Button>
+        )}
+        {isOwner && creating && (
+          <QuizCreator
+            courseId={courseId}
+            liveBatches={liveBatches}
+            onSaved={(q) => setQuizzes((qs) => [...(qs ?? []), q])}
+            onClose={() => setCreating(false)}
+          />
+        )}
+      </div>
+    </section>
+  )
+}
+
 function LessonCard({
   open: open_,
   setOpen,
@@ -617,9 +690,8 @@ function LessonCard({
   linkQuery: string
 }) {
   const [preview, setPreview] = useState<Note | null>(null)
-  const [quizzes, setQuizzes] = useState<Quiz[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [panel, setPanel] = useState<"quiz" | "video-offline" | "video-meet" | "edit" | null>(null)
+  const [panel, setPanel] = useState<"video-offline" | "video-meet" | "edit" | null>(null)
   // Desktop shows one kind of lesson content at a time; until the instructor picks, open on the first with something in it.
   const [tabChoice, setTabChoice] = useState<LessonTab | null>(null)
   const notes = lesson.notes ?? []
@@ -630,13 +702,11 @@ function LessonCard({
     lesson.isFree ||
     notes.some(free) ||
     videos.some((v) => v.status === "ready" && free(v)) ||
-    quizzes.some(free) ||
     (deck?.freeCardCount ?? 0) > 0
   const hasOpen =
     !locked ||
     notes.some((n) => !n.locked) ||
     videos.some((v) => v.status === "ready" && !v.locked) ||
-    quizzes.some((q) => !q.locked) ||
     (deck?.accessibleCardCount ?? 0) > 0
   const showLock = isOwner ? locked : tier === "free" ? !hasFree : !hasOpen
   // Previewers see whether the lesson has anything free; enrolled students only hear about a lesson that is shut.
@@ -654,17 +724,12 @@ function LessonCard({
   const showCards = isOwner || !!studyDeck
   const tabs: { value: LessonTab; label: string; count: number }[] = [
     { value: "recordings", label: "Recordings", count: videos.length },
-    { value: "tests", label: "Tests", count: quizzes.length },
     { value: "notes", label: "Notes", count: notes.length },
     ...(showCards ? [{ value: "flashcards" as const, label: "Flashcards", count: (studyDeck ?? deck)?.cardCount ?? 0 }] : []),
   ]
   const tab = tabChoice ?? tabs.find((t) => t.count > 0)?.value ?? "recordings"
   /** Hidden on desktop unless it is the chosen tab; phones always show every section. */
   const only = (t: LessonTab) => (tab === t ? "" : "md:hidden")
-
-  useEffect(() => {
-    listQuizzes(lesson.id).then(setQuizzes).catch((e) => setError(errMsg(e)))
-  }, [lesson.id])
 
   async function togglePublished() {
     setError(null)
@@ -746,7 +811,6 @@ function LessonCard({
             )}
             <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs whitespace-nowrap text-muted-foreground md:mt-0.5 md:gap-x-0 md:text-[13px] md:text-heading/45 md:[&_svg]:hidden md:[&>span]:gap-0 md:[&>span+span]:before:mx-1.5 md:[&>span+span]:before:content-['·']">
               <span className="flex items-center gap-1.5"><FileTextIcon className="size-3.5" />{notes.length} {notes.length === 1 ? "note" : "notes"}</span>
-              <span className="flex items-center gap-1.5"><ListChecksIcon className="size-3.5" />{quizzes.length} {quizzes.length === 1 ? "test" : "tests"}</span>
               <span className="flex items-center gap-1.5"><FilmStripIcon className="size-3.5" />{videos.length} {videos.length === 1 ? "video" : "videos"}</span>
             </span>
           </span>
@@ -857,36 +921,6 @@ function LessonCard({
                 />
               </section>
 
-              <section className={cn("space-y-3 md:space-y-4", only("tests"))}>
-                <PanelHead icon={ListChecksIcon} title="Tests" count={quizzes.length} />
-                <div className="inset-box flex flex-col gap-3 md:gap-0">
-                  {quizzes.length === 0 && (
-                    <p className="rounded-md border border-dashed border-border bg-white px-4 py-5 text-center text-sm text-muted-foreground">
-                      No tests yet.
-                    </p>
-                  )}
-                  <QuizList quizzes={quizzes} tier={tier} owner={isOwner} linkQuery={linkQuery} inset />
-                  {isOwner && panel !== "quiz" && (
-                    <button type="button" className="inset-add" onClick={() => setPanel("quiz")}>
-                      <PlusIcon weight="bold" /> New test
-                    </button>
-                  )}
-                </div>
-                {isOwner && (
-                  <Button variant="outline" size="sm" className="md:hidden" onClick={() => setPanel(panel === "quiz" ? null : "quiz")}>
-                    <PlusIcon /> Create test
-                  </Button>
-                )}
-                {isOwner && panel === "quiz" && (
-                  <QuizCreator
-                    lessonId={lesson.id}
-                    liveBatches={liveBatches}
-                    onSaved={(q) => setQuizzes((qs) => [...qs, q])}
-                    onClose={() => setPanel(null)}
-                  />
-                )}
-              </section>
-
               {showCards && (
                 <section className={cn("space-y-3", only("flashcards"))}>
                   <PanelHead icon={CardsIcon} title="Flashcards" count={deck?.cardCount} />
@@ -936,7 +970,7 @@ function PanelHead({
   )
 }
 
-type LessonTab = "recordings" | "tests" | "notes" | "flashcards"
+type LessonTab = "recordings" | "notes" | "flashcards"
 
 /** Desktop segmented control, as macOS shows a small set of exclusive choices: a gray track and a white thumb that slides. */
 function DeskSegmented<T extends string>({

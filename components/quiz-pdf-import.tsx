@@ -47,12 +47,12 @@ const TYPE_HINT: Record<QuizType, string> = {
  * and answer key as PDFs (or build the questions by hand).
  */
 export function QuizCreator({
-  lessonId,
+  courseId,
   liveBatches = [],
   onSaved,
   onClose,
 }: {
-  lessonId: string
+  courseId: string
   liveBatches?: Course[]
   onSaved: (q: Quiz) => void
   onClose: () => void
@@ -111,7 +111,7 @@ export function QuizCreator({
       </div>
       {manual ? (
         <QuizBuilder
-          lessonId={lessonId}
+          courseId={courseId}
           initialType={type}
           liveBatches={liveBatches}
           onSaved={(q) => {
@@ -122,7 +122,7 @@ export function QuizCreator({
       ) : (
         <PdfImport
           key={type}
-          lessonId={lessonId}
+          courseId={courseId}
           type={type}
           liveBatches={liveBatches}
           onSaved={onSaved}
@@ -158,13 +158,13 @@ const partLabel = (p: QuizPart) =>
   `Set ${p.set}${p.parts > 1 ? ` part ${p.part}` : ""}`
 
 function PdfImport({
-  lessonId,
+  courseId,
   type,
   liveBatches,
   onSaved,
   onClose,
 }: {
-  lessonId: string
+  courseId: string
   type: QuizType
   liveBatches: Course[]
   onSaved: (q: Quiz) => void
@@ -281,7 +281,7 @@ function PdfImport({
     for (const p of chosen) {
       setSaving([done.length + 1, chosen.length])
       try {
-        const saved = await createQuiz(lessonId, bodyFor(p))
+        const saved = await createQuiz(courseId, bodyFor(p))
         if (saved.syncedCourseIds?.length) toastSynced(saved.syncedCourseIds)
         onSaved(saved)
         done.push(p)
@@ -446,7 +446,7 @@ function PdfImport({
             requests={() =>
               chosen.map((p) => ({ label: partLabel(p), body: bodyFor(p) }))
             }
-            path={`/lessons/${lessonId}/quizzes`}
+            path={`/courses/${courseId}/quizzes`}
           />
 
           <ErrorNote error={error} />
