@@ -5,6 +5,7 @@ import { useRef, useState } from "react"
 
 import { ErrorNote, errMsg } from "@/components/app-shell"
 import { QuizBuilder } from "@/components/quiz-builder"
+import { toastSynced } from "@/components/toast"
 import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
@@ -14,8 +15,10 @@ import {
   DEFAULT_TIERS,
   QUIZ_TYPE_LABEL,
   QUIZ_TYPE_PLURAL,
+  courseTitle,
   createQuiz,
   type ContentTier,
+  type Course,
   type Quiz,
   type QuizStatus,
   type QuizType,
@@ -45,10 +48,12 @@ const TYPE_HINT: Record<QuizType, string> = {
  */
 export function QuizCreator({
   lessonId,
+  liveBatches = [],
   onSaved,
   onClose,
 }: {
   lessonId: string
+  liveBatches?: Course[]
   onSaved: (q: Quiz) => void
   onClose: () => void
 }) {
@@ -108,6 +113,7 @@ export function QuizCreator({
         <QuizBuilder
           lessonId={lessonId}
           initialType={type}
+          liveBatches={liveBatches}
           onSaved={(q) => {
             onSaved(q)
             onClose()
@@ -118,6 +124,7 @@ export function QuizCreator({
           key={type}
           lessonId={lessonId}
           type={type}
+          liveBatches={liveBatches}
           onSaved={onSaved}
           onClose={onClose}
         />
@@ -153,11 +160,13 @@ const partLabel = (p: QuizPart) =>
 function PdfImport({
   lessonId,
   type,
+  liveBatches,
   onSaved,
   onClose,
 }: {
   lessonId: string
   type: QuizType
+  liveBatches: Course[]
   onSaved: (q: Quiz) => void
   onClose: () => void
 }) {
@@ -179,6 +188,7 @@ function PdfImport({
   const [minutes, setMinutes] = useState("")
   const [status, setStatus] = useState<QuizStatus>("published")
   const [tiers, setTiers] = useState<ContentTier[]>(DEFAULT_TIERS.quiz)
+  const [syncBatches, setSyncBatches] = useState(true)
   const [saving, setSaving] = useState<Progress>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -259,6 +269,7 @@ function PdfImport({
       : { passPercent, ...(timeLimitSec ? { timeLimitSec } : {}) }),
     status,
     tiers,
+    ...(liveBatches.length ? { syncBatches } : {}),
     questions: p.questions,
   })
 
@@ -270,7 +281,9 @@ function PdfImport({
     for (const p of chosen) {
       setSaving([done.length + 1, chosen.length])
       try {
-        onSaved(await createQuiz(lessonId, bodyFor(p)))
+        const saved = await createQuiz(lessonId, bodyFor(p))
+        if (saved.syncedCourseIds?.length) toastSynced(saved.syncedCourseIds)
+        onSaved(saved)
         done.push(p)
       } catch (err) {
         if (done.length)
@@ -417,6 +430,16 @@ function PdfImport({
             <div className="sm:col-span-2">
               <TierPicker value={tiers} onChange={setTiers} />
             </div>
+            {liveBatches.length > 0 && (
+              <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2">
+                <input
+                  type="checkbox"
+                  checked={syncBatches}
+                  onChange={(e) => setSyncBatches(e.target.checked)}
+                />
+                Also add to {liveBatches.map(courseTitle).join(", ")}
+              </label>
+            )}
           </div>
 
           <RequestPreview

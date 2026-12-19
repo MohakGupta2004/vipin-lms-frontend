@@ -9,9 +9,21 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { TierPicker } from "@/components/tier-picker"
+import { toastSynced } from "@/components/toast"
 import { Textarea } from "@/components/ui/textarea"
 import { useScrollIntoView } from "@/hooks/use-scroll-into-view"
-import { type ContentTier, DEFAULT_TIERS, QUIZ_TYPE_LABEL, createQuiz, updateQuiz, type Quiz, type QuizStatus, type QuizType } from "@/lib/api"
+import {
+  type ContentTier,
+  type Course,
+  DEFAULT_TIERS,
+  QUIZ_TYPE_LABEL,
+  courseTitle,
+  createQuiz,
+  updateQuiz,
+  type Quiz,
+  type QuizStatus,
+  type QuizType,
+} from "@/lib/api"
 
 type Draft = { text: string; explanation: string; options: string[]; correct: number }
 
@@ -30,6 +42,7 @@ export function QuizBuilder({
   lessonId,
   quiz,
   initialType,
+  liveBatches = [],
   onSaved,
   onCancel,
 }: {
@@ -37,6 +50,7 @@ export function QuizBuilder({
   quiz?: Quiz
   /** Starting type for a new quiz. */
   initialType?: QuizType
+  liveBatches?: Course[]
   onSaved: (q: Quiz) => void
   /** Shows a Cancel button in the save bar when given. */
   onCancel?: () => void
@@ -52,6 +66,7 @@ export function QuizBuilder({
   const [status, setStatus] = useState<QuizStatus>(quiz?.status ?? "published")
   // New quizzes start on Plus and Premium: only quizzes tagged Free open without enrolling, even in a free lesson.
   const [tiers, setTiers] = useState<ContentTier[]>(quiz?.tiers ?? DEFAULT_TIERS.quiz)
+  const [syncBatches, setSyncBatches] = useState(true)
   const [questions, setQuestionsRaw] = useState<Draft[]>(quiz ? fromQuiz(quiz) : [blank()])
   // Only send questions when they were touched: the server replaces them all, and refuses once students have attempted.
   const [dirty, setDirty] = useState(false)
@@ -98,8 +113,10 @@ export function QuizBuilder({
             ...(practice ? {} : { passPercent, timeLimitSec }),
             status,
             tiers,
+            ...(liveBatches.length ? { syncBatches } : {}),
             questions: payloadQuestions,
           })
+      if (!editing && saved.syncedCourseIds?.length) toastSynced(saved.syncedCourseIds)
       onSaved(saved)
     } catch (err) {
       setError(errMsg(err))
@@ -161,6 +178,12 @@ export function QuizBuilder({
         <div className="sm:col-span-2">
           <TierPicker value={tiers} onChange={setTiers} />
         </div>
+        {!editing && liveBatches.length > 0 && (
+          <label className="flex items-center gap-2 text-sm text-gray-700 sm:col-span-2">
+            <input type="checkbox" checked={syncBatches} onChange={(e) => setSyncBatches(e.target.checked)} />
+            Also add to {liveBatches.map(courseTitle).join(", ")}
+          </label>
+        )}
       </div>
 
       {questions.map((q, i) => (

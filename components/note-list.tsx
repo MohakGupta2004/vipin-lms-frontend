@@ -8,7 +8,7 @@ import { NoteForm } from "@/components/note-form"
 import { Badge } from "@/components/ui/badge"
 import { LockHint, LockedRow, TierBadge } from "@/components/tier-badge"
 import { Button } from "@/components/ui/button"
-import { deleteNote, type Note, type Tier } from "@/lib/api"
+import { deleteNote, type Course, type Note, type Tier } from "@/lib/api"
 import { cn } from "@/lib/utils"
 
 const size = (n: Note) => `PDF · ${(n.sizeBytes / 1024).toFixed(0)} KB`
@@ -110,6 +110,7 @@ export function LessonNotes({
   isOwner,
   onOpen,
   tier,
+  liveBatches = [],
   empty,
   inset,
 }: {
@@ -120,6 +121,7 @@ export function LessonNotes({
   onOpen: (n: Note) => void
   /** The viewer's tier in the course. */
   tier?: Tier
+  liveBatches?: Course[]
   /** Shown when the lesson has no notes. */
   empty: React.ReactNode
   /** Desktop: the notes and the share action form one grouped box. */
@@ -131,7 +133,8 @@ export function LessonNotes({
   const editing = notes.find((n) => n.id === editingId)
 
   async function remove(n: Note) {
-    if (!confirm(`Delete "${n.title}"? The PDF will be removed.`)) return
+    const extra = liveBatches.length > 0 ? " This also removes it from the other batches." : ""
+    if (!confirm(`Delete "${n.title}"? The PDF will be removed.${extra}`)) return
     setError(null)
     try {
       await deleteNote(n.id)
@@ -204,6 +207,7 @@ export function LessonNotes({
       {isOwner && uploading && (
         <NoteForm
           lessonId={lessonId}
+          liveBatches={liveBatches}
           onSaved={(n) => {
             setNotes((ns) => [n, ...ns])
             setUploading(false)

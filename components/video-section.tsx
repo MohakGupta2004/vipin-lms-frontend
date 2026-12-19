@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { LockHint, LockedRow, TierBadge } from "@/components/tier-badge"
 import { TierPicker } from "@/components/tier-picker"
+import { toastSynced } from "@/components/toast"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import {
@@ -21,12 +22,14 @@ import {
   VIDEO_KINDS,
   VIDEO_KIND_LABEL,
   confirmVideo,
+  courseTitle,
   deleteVideo,
   getVideo,
   renewVideoUpload,
   requestVideoUpload,
   updateVideo,
   type ContentTier,
+  type Course,
   type Tier,
   type Video,
   type VideoKind,
@@ -58,6 +61,7 @@ type LocalUpload = {
   error?: string
   upload?: VideoUpload // the server's video and upload form, once created
   uploaded?: boolean // every file is in storage; only confirm is left
+  syncBatches?: boolean
 }
 
 const formOf = (u: VideoUpload): UploadForm => ({
@@ -86,12 +90,14 @@ export function VideoSection({
   lessonId,
   videos,
   setVideos,
+  liveBatches = [],
   formKind,
   setFormKind,
 }: {
   lessonId: string
   videos: Video[]
   setVideos: (fn: (v: Video[]) => Video[]) => void
+  liveBatches?: Course[]
   /** The section whose upload form is open, if any. */
   formKind: VideoKind | null
   setFormKind: (k: VideoKind | null) => void
@@ -237,6 +243,7 @@ export function VideoSection({
             description: u.description || undefined,
             kind: u.kind,
             tiers: u.tiers,
+            ...(u.kind === "offline" && liveBatches.length ? { syncBatches: u.syncBatches } : {}),
           })
         }
         rows.current.set(u.key, upload.video.id)
@@ -264,7 +271,9 @@ export function VideoSection({
       patch(u.key, { phase: "confirming", error: undefined, offline: false })
       const videoId = upload!.video.id
       try {
-        finish(await confirmVideo(videoId))
+        const done = await confirmVideo(videoId)
+        if (done.syncedCourseIds?.length) toastSynced(done.syncedCourseIds)
+        finish(done)
       } catch (e) {
         // The server found the files incomplete or wrong: the next attempt converts and uploads again.
         if (e instanceof ApiError && e.status === 400) patch(u.key, { uploaded: false })
@@ -279,7 +288,7 @@ export function VideoSection({
     }
   }
 
-  function start(file: File, kind: VideoKind, tiers: ContentTier[], description: string) {
+  function start(file: File, kind: VideoKind, tiers: ContentTier[], description: string, syncBatches: boolean) {
     const u: LocalUpload = {
       key: crypto.randomUUID(),
       file,
@@ -288,6 +297,7 @@ export function VideoSection({
       description,
       phase: "waiting",
       progress: 0,
+      syncBatches,
     }
     setUploads((us) => [u, ...us])
     setFormKind(null)
@@ -303,7 +313,8 @@ export function VideoSection({
   }
 
   async function remove(v: Video) {
-    if (!confirm(`Delete "${v.title}"? Students lose it and their progress on it. This can't be undone.`)) return
+    const extra = liveBatches.length > 0 ? " This also removes it from the other batches." : ""
+    if (!confirm(`Delete "${v.title}"? Students lose it and their progress on it. This can't be undone.${extra}`)) return
     setError(null)
     setDeleting(v.id)
     try {
@@ -403,6 +414,7 @@ export function VideoSection({
               <VideoUploadForm
                 lessonId={lessonId}
                 kind={kind}
+                liveBatches={liveBatches}
                 onStart={start}
                 onClose={() => setFormKind(null)}
               />
@@ -705,12 +717,14 @@ function VideoRow({
 function VideoUploadForm({
   lessonId,
   kind,
+  liveBatches,
   onStart,
   onClose,
 }: {
   lessonId: string
   kind: VideoKind
-  onStart: (file: File, kind: VideoKind, tiers: ContentTier[], description: string) => void
+  liveBatches: Course[]
+  onStart: (file: File, kind: VideoKind, tiers: ContentTier[], description: string, syncBatches: boolean) => void
   onClose: () => void
 }) {
   const [file, setFile] = useState<File | null>(null)
@@ -718,6 +732,7 @@ function VideoUploadForm({
   // Offline recordings start on Premium, Meet recordings on Ultra only. Only videos tagged Free play
   // without enrolling, even in a free lesson.
   const [tiers, setTiers] = useState<ContentTier[]>(DEFAULT_TIERS[kind])
+  const [syncBatches, setSyncBatches] = useState(true)
   const [dragging, setDragging] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -736,7 +751,7 @@ function VideoUploadForm({
   function onSubmit(e: React.FormEvent) {
     e.preventDefault()
     if (!file) return setError("Choose a video file.")
-    onStart(file, kind, tiers, description.trim())
+    onStart(file, kind, tiers, description.trim(), syncBatches)
   }
 
   const inputId = `vf-${lessonId}-${kind}`
@@ -811,6 +826,12 @@ function VideoUploadForm({
         />
       </Field>
       <TierPicker value={tiers} onChange={setTiers} />
+      {kind === "offline" && liveBatches.length > 0 && (
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          <input type="checkbox" checked={syncBatches} onChange={(e) => setSyncBatches(e.target.checked)} />
+          Also add to {liveBatches.map(courseTitle).join(", ")}
+        </label>
+      )}
       <ErrorNote error={error} />
       <div className="flex gap-2">
         <Button type="submit" disabled={!file} className="max-sm:flex-1">

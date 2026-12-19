@@ -320,6 +320,8 @@ export type Note = {
   uploadedBy: string
   uploaderName: string
   createdAt: string
+  /** Other live batches that got a copy on create. */
+  syncedCourseIds?: string[]
   /** Previewing a course you're not enrolled in: the title shows, but it can't be opened. */
   locked?: boolean
 }
@@ -335,6 +337,8 @@ export type Lesson = {
   isPublished: boolean
   createdAt: string
   notes: Note[] | null
+  /** Other live batches that got a copy on create. */
+  syncedCourseIds?: string[]
   /** Previewing a course you're not enrolled in: this lesson's content stays closed. */
   locked?: boolean
 }
@@ -360,6 +364,8 @@ export type Video = {
   error: string
   createdAt: string
   updatedAt: string
+  /** Other live batches that got a copy on create. */
+  syncedCourseIds?: string[]
   /** Previewing a course you're not enrolled in: the title shows, but it can't be streamed. */
   locked?: boolean
   /** The signed-in user's own playback; absent until they play it. */
@@ -447,6 +453,10 @@ export type Quiz = {
   questionCount: number
   questions?: Question[] | null
   createdAt: string
+  /** Other live batches that got a copy on create. */
+  syncedCourseIds?: string[]
+  /** Batches where students already took the test, so questions were left unchanged. */
+  skippedCourseIds?: string[]
   /** Previewing a course you're not enrolled in: the title shows, but it can't be opened. */
   locked?: boolean
 }
@@ -471,6 +481,8 @@ export type FlashcardDeck = {
   /** My progress: cards I rated, and cards I rated 4 or 5. */
   myReviewed: number
   myMastered: number
+  /** Other live batches that got a copy on create. */
+  syncedCourseIds?: string[]
 }
 
 export type Flashcard = {
@@ -485,6 +497,8 @@ export type Flashcard = {
   isFree: boolean
   position: number
   myRating: FlashcardRating | null
+  /** Other live batches that got a copy on create. */
+  syncedCourseIds?: string[]
   /** Previewing a course you're not enrolled in: front and back are blank. */
   locked?: boolean
 }
@@ -1028,6 +1042,10 @@ export const listCatalog = async (freeOnly = false, limit = 100, offset = 0) =>
 
 export const getCourse = (courseId: string) => json<Course>("GET", `/courses/${id(courseId)}`)
 
+/** Other live batches of this course that synced content goes to; owner only. */
+export const listLiveBatches = async (courseId: string) =>
+  (await json<Course[]>("GET", `/courses/${id(courseId)}/batches`)) ?? []
+
 export const createCourse = (input: {
   examId: string
   /** Optional: the server defaults to the logged-in admin. */
@@ -1075,7 +1093,7 @@ export const listLessons = async (courseId: string) =>
 
 export const createLesson = (
   courseId: string,
-  input: { title: string; content?: string; isFree?: boolean; isPublished?: boolean }
+  input: { title: string; content?: string; isFree?: boolean; isPublished?: boolean; syncBatches?: boolean }
 ) => json<Lesson>("POST", `/courses/${id(courseId)}/lessons`, { body: input })
 
 export const updateLesson = (
@@ -1088,7 +1106,7 @@ export const deleteLesson = (lessonId: string) =>
 
 export const uploadNote = (
   lessonId: string,
-  input: { title: string; description?: string; tiers: ContentTier[]; file: File }
+  input: { title: string; description?: string; tiers: ContentTier[]; file: File; syncBatches?: boolean }
 ) => {
   const form = new FormData()
   form.set("title", input.title)
@@ -1096,6 +1114,7 @@ export const uploadNote = (
   // A blank field means Ultra only; leaving it out would give the server's default tiers.
   if (input.tiers.length) for (const t of input.tiers) form.append("tiers", t)
   else form.set("tiers", "")
+  if (input.syncBatches !== undefined) form.set("syncBatches", input.syncBatches ? "true" : "false")
   form.set("file", input.file)
   return json<Note>("POST", `/lessons/${id(lessonId)}/notes`, { form })
 }
@@ -1134,7 +1153,7 @@ export const listLessonVideos = async (lessonId: string, kind?: VideoKind) =>
 /** Creates the video row ('uploading') and returns the signed form its HLS files are uploaded with. */
 export const requestVideoUpload = (
   lessonId: string,
-  input: { fileName: string; description?: string; kind: VideoKind; tiers: ContentTier[] }
+  input: { fileName: string; description?: string; kind: VideoKind; tiers: ContentTier[]; syncBatches?: boolean }
 ) =>
   json<VideoUpload>("POST", `/lessons/${id(lessonId)}/videos`, { body: input })
 
@@ -1228,6 +1247,7 @@ export const createQuiz = (
     /** Not allowed for practice sets. */
     timeLimitSec?: number
     status?: QuizStatus
+    syncBatches?: boolean
     questions: NewQuestion[]
   }
 ) => json<Quiz>("POST", `/lessons/${id(lessonId)}/quizzes`, { body: input })
@@ -1280,9 +1300,13 @@ export const listCourseDecks = async (courseId: string) =>
   (await json<FlashcardDeck[]>("GET", `/courses/${id(courseId)}/flashcard-decks`)) ?? []
 
 /** lessonId null makes the course-wide deck. 409 if it already exists. */
-export const createDeck = (courseId: string, input: { lessonId: string | null; status: DeckStatus }) =>
+export const createDeck = (courseId: string, input: { lessonId: string | null; status: DeckStatus; syncBatches?: boolean }) =>
   json<FlashcardDeck>("POST", `/courses/${id(courseId)}/flashcard-decks`, {
-    body: { status: input.status, ...(input.lessonId ? { lessonId: input.lessonId } : {}) },
+    body: {
+      status: input.status,
+      ...(input.lessonId ? { lessonId: input.lessonId } : {}),
+      ...(input.syncBatches !== undefined ? { syncBatches: input.syncBatches } : {}),
+    },
   })
 
 export const updateDeckStatus = (deckId: string, status: DeckStatus) =>
@@ -1297,8 +1321,10 @@ export const deleteDeck = (deckId: string) => json<string>("DELETE", `/flashcard
 export const listDeckCards = async (deckId: string) =>
   (await json<Flashcard[]>("GET", `/flashcard-decks/${id(deckId)}/cards`)) ?? []
 
-export const createFlashcard = (deckId: string, input: { front: string; back: string; tiers: ContentTier[] }) =>
-  json<Flashcard>("POST", `/flashcard-decks/${id(deckId)}/cards`, { body: input })
+export const createFlashcard = (
+  deckId: string,
+  input: { front: string; back: string; tiers: ContentTier[]; syncBatches?: boolean }
+) => json<Flashcard>("POST", `/flashcard-decks/${id(deckId)}/cards`, { body: input })
 
 export const updateFlashcard = (
   cardId: string,

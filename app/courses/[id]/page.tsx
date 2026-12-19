@@ -24,12 +24,14 @@ import { Input } from "@/components/ui/input"
 import { Select } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { VideoList, VideoSection } from "@/components/video-section"
+import { toastSynced } from "@/components/toast"
 import { cn } from "@/lib/utils"
 import { useScrollIntoView } from "@/hooks/use-scroll-into-view"
 import { useUser } from "@/hooks/use-user"
 import {
   UUID_RE,
   batchLabel,
+  courseTitle,
   createCourseBatch,
   createLesson,
   deleteCourse,
@@ -40,6 +42,7 @@ import {
   listCourseDecks,
   listCourseVideos,
   listLessons,
+  listLiveBatches,
   listQuizzes,
   updateCourse,
   updateCourseStatus,
@@ -81,6 +84,7 @@ function CourseView() {
   const [lessons, setLessons] = useState<Lesson[]>([])
   const [videos, setVideos] = useState<Video[]>([])
   const [decks, setDecks] = useState<FlashcardDeck[]>([])
+  const [liveBatches, setLiveBatches] = useState<CourseT[]>([])
   const [loading, setLoading] = useState(valid)
   const [error, setError] = useState<string | null>(valid ? null : "That is not a valid course ID.")
   const [mode, setMode] = useState<"lesson" | "edit" | null>(null)
@@ -100,10 +104,17 @@ function CourseView() {
       setCourse(c)
       if (user.role !== "admin" || c.instructorId === user.id) {
         // One request for every deck of the course; the flashcards are optional, so a failure here is not fatal.
-        const [ls, vs, ds] = await Promise.all([listLessons(id), listCourseVideos(id), listCourseDecks(id).catch(() => [])])
+        const teaches = user.role !== "student" && c.instructorId === user.id
+        const [ls, vs, ds, bs] = await Promise.all([
+          listLessons(id),
+          listCourseVideos(id),
+          listCourseDecks(id).catch(() => []),
+          teaches ? listLiveBatches(id).catch(() => []) : Promise.resolve<CourseT[]>([]),
+        ])
         setLessons(ls)
         setVideos(vs)
         setDecks(ds)
+        setLiveBatches(bs)
       }
     } catch (e) {
       setError(errMsg(e))
@@ -318,6 +329,7 @@ function CourseView() {
       {isOwner && mode === "lesson" && (
         <NewLesson
           courseId={id}
+          liveBatches={liveBatches}
           onCreated={() => {
             setMode(null)
             load()
@@ -385,6 +397,7 @@ function CourseView() {
             courseDeck={deckOf(null)}
             onDeckChange={setDeckOf(l.id)}
             tier={tier}
+            liveBatches={liveBatches}
             onChange={(fn) => patchLesson(l.id, fn)}
             onDeleted={() => {
               setLessons((ls) => ls.filter((x) => x.id !== l.id))
@@ -404,7 +417,7 @@ function CourseView() {
           </h2>
           <div className="rounded-lg border border-border bg-white p-4 shadow-[0_1px_2px_rgba(10,37,64,0.05)] sm:p-6 md:rounded-2xl md:border-transparent md:px-6 md:py-5 md:shadow-(--shadow-surface)">
             {isOwner ? (
-              <FlashcardDeckPanel courseId={id} lessonId={null} deck={deckOf(null)} onChange={setDeckOf(null)} />
+              <FlashcardDeckPanel courseId={id} lessonId={null} deck={deckOf(null)} liveBatches={liveBatches} onChange={setDeckOf(null)} />
             ) : (
               <DeckSummary deck={deckOf(null)} tier={tier} title="Course-wide flashcards" />
             )}
@@ -496,12 +509,13 @@ function EditCourse({ course, onSaved }: { course: CourseT; onSaved: (c: CourseT
   )
 }
 
-function NewLesson({ courseId, onCreated }: { courseId: string; onCreated: () => void }) {
+function NewLesson({ courseId, liveBatches, onCreated }: { courseId: string; liveBatches: CourseT[]; onCreated: () => void }) {
   const cardRef = useScrollIntoView<HTMLDivElement>()
   const [title, setTitle] = useState("")
   const [content, setContent] = useState("")
   const [isFree, setIsFree] = useState(false)
   const [isPublished, setPublished] = useState(true)
+  const [syncBatches, setSyncBatches] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -510,7 +524,14 @@ function NewLesson({ courseId, onCreated }: { courseId: string; onCreated: () =>
     setError(null)
     setSaving(true)
     try {
-      await createLesson(courseId, { title: title.trim(), content: content.trim(), isFree, isPublished })
+      const created = await createLesson(courseId, {
+        title: title.trim(),
+        content: content.trim(),
+        isFree,
+        isPublished,
+        ...(liveBatches.length ? { syncBatches } : {}),
+      })
+      if (created.syncedCourseIds?.length) toastSynced(created.syncedCourseIds)
       onCreated()
     } catch (err) {
       setError(errMsg(err))
@@ -543,6 +564,12 @@ function NewLesson({ courseId, onCreated }: { courseId: string; onCreated: () =>
               Free preview
             </label>
           </div>
+          {liveBatches.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={syncBatches} onChange={(e) => setSyncBatches(e.target.checked)} />
+              Also add to {liveBatches.map(courseTitle).join(", ")}
+            </label>
+          )}
           <ErrorNote error={error} />
           <Button type="submit" disabled={saving} className="max-sm:w-full">
             {saving && <CircleNotchIcon className="animate-spin" />}
@@ -568,6 +595,7 @@ function LessonCard({
   courseDeck,
   onDeckChange,
   tier,
+  liveBatches,
   linkQuery,
 }: {
   open: boolean
@@ -585,6 +613,7 @@ function LessonCard({
   onDeckChange: (deck: FlashcardDeck | null) => void
   /** The viewer's tier in the course. Free = not enrolled: only free items open. */
   tier: Tier
+  liveBatches: CourseT[]
   linkQuery: string
 }) {
   const [preview, setPreview] = useState<Note | null>(null)
@@ -648,7 +677,8 @@ function LessonCard({
   }
 
   async function removeLesson() {
-    if (!confirm(`Delete lesson "${lesson.title}"? Its notes and PDFs will be removed.`)) return
+    const extra = liveBatches.length > 0 ? " This also removes it from the other batches." : ""
+    if (!confirm(`Delete lesson "${lesson.title}"? Its notes and PDFs will be removed.${extra}`)) return
     setError(null)
     try {
       await deleteLesson(lesson.id)
@@ -800,6 +830,7 @@ function LessonCard({
                 lessonId={lesson.id}
                 videos={videos}
                 setVideos={setVideos}
+                liveBatches={liveBatches}
                 formKind={panel === "video-offline" ? "offline" : panel === "video-meet" ? "meet" : null}
                 setFormKind={(k: VideoKind | null) => setPanel(k ? `video-${k}` : null)}
               />
@@ -816,6 +847,7 @@ function LessonCard({
                   isOwner={isOwner}
                   onOpen={open}
                   tier={tier}
+                  liveBatches={liveBatches}
                   inset
                   empty={
                     <p className="rounded-md border border-dashed border-border bg-white px-4 py-5 text-center text-sm text-muted-foreground">
@@ -848,6 +880,7 @@ function LessonCard({
                 {isOwner && panel === "quiz" && (
                   <QuizCreator
                     lessonId={lesson.id}
+                    liveBatches={liveBatches}
                     onSaved={(q) => setQuizzes((qs) => [...qs, q])}
                     onClose={() => setPanel(null)}
                   />
@@ -859,7 +892,7 @@ function LessonCard({
                   <PanelHead icon={CardsIcon} title="Flashcards" count={deck?.cardCount} />
                   {isOwner ? (
                     <div className="inset-box md:p-3.5">
-                      <FlashcardDeckPanel courseId={lesson.courseId} lessonId={lesson.id} deck={deck} onChange={onDeckChange} />
+                      <FlashcardDeckPanel courseId={lesson.courseId} lessonId={lesson.id} deck={deck} liveBatches={liveBatches} onChange={onDeckChange} />
                     </div>
                   ) : (
                     <DeckSummary
