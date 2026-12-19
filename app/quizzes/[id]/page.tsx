@@ -35,7 +35,9 @@ import {
   getQuiz,
   isPractice,
   listAttempts,
+  listLiveBatches,
   updateQuizStatus,
+  type Course,
   type Quiz,
   type QuizAttempt,
   type QuizStatus,
@@ -70,6 +72,8 @@ function QuizView() {
   const [reviewing, setReviewing] = useState<QuizAttempt | null>(null)
   const [editing, setEditing] = useState(false)
   const [owner, setOwner] = useState(false)
+  const [liveBatches, setLiveBatches] = useState<Course[]>([])
+  const [editNote, setEditNote] = useState<string | null>(null)
   const [courseTitle, setCourseTitle] = useState<string | null>(null)
   const isStudent = user.role === "student"
 
@@ -81,7 +85,11 @@ function QuizView() {
         // Owner = instructor/admin whose id is the course's instructor id. The title labels the back link.
         const c = await getCourse(q.courseId).catch(() => null)
         setCourseTitle(c?.title ?? null)
-        if (!isStudent) setOwner(!!c && c.instructorId === user.id)
+        if (!isStudent) {
+          const owns = !!c && c.instructorId === user.id
+          setOwner(owns)
+          if (owns) listLiveBatches(q.courseId).then(setLiveBatches).catch(() => {})
+        }
       })
       .catch((e) => setError(errMsg(e)))
     if (isStudent)
@@ -91,9 +99,10 @@ function QuizView() {
   }, [id, valid, isStudent, user.id])
 
   async function onDelete() {
+    const extra = liveBatches.length > 0 ? " This also removes it from the other batches." : ""
     if (
       !quiz ||
-      !confirm(`Delete "${quiz.title}"? Students' past attempts are kept.`)
+      !confirm(`Delete "${quiz.title}"? Students' past attempts are kept.${extra}`)
     )
       return
     setError(null)
@@ -184,7 +193,7 @@ function QuizView() {
                   <option value="published">Published</option>
                   <option value="draft">Draft</option>
                 </Select>
-                <Button variant="outline" onClick={() => setEditing((v) => !v)}>
+                <Button variant="outline" onClick={() => { setEditing((v) => !v); setEditNote(null) }}>
                   <PencilSimpleIcon /> Edit
                 </Button>
                 <Button variant="destructive" onClick={onDelete}>
@@ -196,6 +205,11 @@ function QuizView() {
         />
       </div>
       <ErrorNote error={error} />
+      {editNote && (
+        <p role="status" className="rounded-md border border-border bg-white px-4 py-3 text-sm text-gray-700">
+          {editNote}
+        </p>
+      )}
       {!quiz && !error && (
         <p className="flex items-center gap-2 text-sm text-gray-500">
           <CircleNotchIcon className="size-4 animate-spin" /> Loading…
@@ -233,6 +247,12 @@ function QuizView() {
           onSaved={(q) => {
             setQuiz(q)
             setEditing(false)
+            const n = q.skippedCourseIds?.length ?? 0
+            setEditNote(
+              n
+                ? `Questions were not changed in ${n} ${n === 1 ? "batch" : "batches"} where students already took this test.`
+                : null
+            )
           }}
           onCancel={() => setEditing(false)}
         />

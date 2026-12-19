@@ -5,12 +5,14 @@ import { useEffect, useState } from "react"
 
 import { ErrorNote, errMsg } from "@/components/app-shell"
 import { FlashcardForm } from "@/components/flashcard-form"
+import { toastSynced } from "@/components/toast"
 import { Button } from "@/components/ui/button"
 import { Select } from "@/components/ui/select"
 import { TierBadge } from "@/components/tier-badge"
 import { TierPicker } from "@/components/tier-picker"
 import {
   createDeck,
+  courseTitle,
   deleteDeck,
   deleteFlashcard,
   listDeckCards,
@@ -18,6 +20,7 @@ import {
   updateDeckStatus,
   DEFAULT_TIERS,
   type ContentTier,
+  type Course,
   type DeckStatus,
   type Flashcard,
   type FlashcardDeck,
@@ -32,15 +35,18 @@ export function FlashcardDeckPanel({
   courseId,
   lessonId,
   deck,
+  liveBatches = [],
   onChange,
 }: {
   courseId: string
   lessonId: string | null
   deck: FlashcardDeck | null
+  liveBatches?: Course[]
   onChange: (deck: FlashcardDeck | null) => void
 }) {
   const [cards, setCards] = useState<Flashcard[] | null>(null)
   const [status, setStatus] = useState<DeckStatus>("draft")
+  const [syncBatches, setSyncBatches] = useState(true)
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -86,13 +92,25 @@ export function FlashcardDeckPanel({
             <option value="draft">Draft</option>
             <option value="published">Published</option>
           </Select>
+          {liveBatches.length > 0 && (
+            <label className="flex items-center gap-2 text-sm text-gray-700">
+              <input type="checkbox" checked={syncBatches} onChange={(e) => setSyncBatches(e.target.checked)} />
+              Also add to {liveBatches.map(courseTitle).join(", ")}
+            </label>
+          )}
           <Button
             variant="outline"
             size="sm"
             disabled={busy}
             onClick={() =>
               run(async () => {
-                onChange(await createDeck(courseId, { lessonId, status }))
+                const saved = await createDeck(courseId, {
+                  lessonId,
+                  status,
+                  ...(liveBatches.length ? { syncBatches } : {}),
+                })
+                if (saved.syncedCourseIds?.length) toastSynced(saved.syncedCourseIds)
+                onChange(saved)
                 setCards([])
                 setAdding(true)
               })
@@ -134,7 +152,8 @@ export function FlashcardDeckPanel({
           disabled={busy}
           className="hover:bg-destructive/10 hover:text-destructive"
           onClick={() => {
-            if (!confirm("Delete this flashcard deck and all its cards?")) return
+            const extra = liveBatches.length > 0 ? " This also removes it from the other batches." : ""
+            if (!confirm(`Delete this flashcard deck and all its cards?${extra}`)) return
             void run(async () => {
               await deleteDeck(deck.id)
               setCards(null)
@@ -213,7 +232,8 @@ export function FlashcardDeckPanel({
                 aria-label={`Delete card ${c.front}`}
                 className="hover:bg-destructive/10 hover:text-destructive"
                 onClick={() => {
-                  if (!confirm("Delete this card?")) return
+                  const extra = liveBatches.length > 0 ? " This also removes it from the other batches." : ""
+                  if (!confirm(`Delete this card?${extra}`)) return
                   void run(async () => {
                     await deleteFlashcard(c.id)
                     sync(cards.filter((x) => x.id !== c.id))
@@ -242,7 +262,7 @@ export function FlashcardDeckPanel({
         </Button>
       )}
       {adding && cards && (
-        <FlashcardForm deckId={deck.id} onSaved={(c) => sync([...cards, c])} onCancel={() => setAdding(false)} />
+        <FlashcardForm deckId={deck.id} liveBatches={liveBatches} onSaved={(c) => sync([...cards, c])} onCancel={() => setAdding(false)} />
       )}
     </div>
   )

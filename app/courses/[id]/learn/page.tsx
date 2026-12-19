@@ -27,6 +27,7 @@ import {
   listCourseDecks,
   listCourseVideos,
   listLessons,
+  listLiveBatches,
   listQuizzes,
   setVideoCompletion,
   type Course,
@@ -115,6 +116,7 @@ function Learn() {
 
   const [course, setCourse] = useState<Course | null>(null)
   const [sections, setSections] = useState<Section[]>([])
+  const [liveBatches, setLiveBatches] = useState<Course[]>([])
   const [loading, setLoading] = useState(valid)
   const [error, setError] = useState<string | null>(valid ? null : "That is not a valid course ID.")
   const [done, setDone, loadDone] = useCompleted(user.id, id)
@@ -137,6 +139,9 @@ function Learn() {
     Promise.all([getCourse(id), listLessons(id), listCourseVideos(id)])
       .then(([c, lessons, videos]) => {
         setCourse(c)
+        if (user.role !== "student" && c.instructorId === user.id) {
+          listLiveBatches(id).then(setLiveBatches).catch(() => {})
+        }
         // Only ready videos are playable; keep the course's lesson order.
         const ready = videos.filter((v) => v.status === "ready")
         loadDone(ready)
@@ -152,7 +157,7 @@ function Learn() {
       })
       .catch((e) => setError(errMsg(e)))
       .finally(() => setLoading(false))
-  }, [id, valid, loadDone])
+  }, [id, valid, loadDone, user.id, user.role])
 
   const preview = course?.access === "preview"
   const tier: Tier = course?.tier ?? "free"
@@ -324,6 +329,7 @@ function Learn() {
               totalLectures={flat.length}
               totalSections={sections.length}
               isOwner={user.role !== "student" && course?.instructorId === user.id}
+              liveBatches={liveBatches}
               quizQuery={quizQuery}
               setNotes={(fn) =>
                 setSections((ss) =>
@@ -577,6 +583,7 @@ function LectureTabs({
   totalLectures,
   totalSections,
   isOwner,
+  liveBatches,
   quizQuery,
   setNotes,
   content,
@@ -591,6 +598,7 @@ function LectureTabs({
   totalLectures: number
   totalSections: number
   isOwner: boolean
+  liveBatches: Course[]
   quizQuery: string
   /** Updates this lesson's notes after the owner shares, edits or deletes one. */
   setNotes: (fn: (n: Note[]) => Note[]) => void
@@ -730,6 +738,7 @@ function LectureTabs({
               isOwner={isOwner}
               onOpen={setPreview}
               tier={course.tier ?? "free"}
+              liveBatches={liveBatches}
               empty={<Empty>No notes for this lecture.</Empty>}
             />
           </div>
