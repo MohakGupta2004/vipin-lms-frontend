@@ -32,13 +32,51 @@ const COURSES: { slug: string; label: string }[] = [
 ]
 const courseLabel = (slug: string) => COURSES.find((c) => c.slug === slug)?.label ?? slug
 
-const ZONES: { value: string; label: string }[] = [
-  { value: "America/Vancouver", label: "Pacific (PT)" },
-  { value: "America/Edmonton", label: "Mountain (MT)" },
-  { value: "America/Winnipeg", label: "Central (CT)" },
-  { value: "America/Toronto", label: "Eastern (ET)" },
-  { value: "America/Halifax", label: "Atlantic (AT)" },
-]
+/** Hours each zone is ahead of Pacific. PT = stored time - offset. */
+const HOURS_AHEAD_OF_PT: Record<string, number> = {
+  "America/Vancouver": 0,
+  "America/Edmonton": 1,
+  "America/Winnipeg": 2,
+  "America/Toronto": 3,
+  "America/Halifax": 4,
+}
+
+/** Adds hours to an "HH:MM" time, wrapping at 24h. Empty stays empty. */
+function addHours(hhmm: string, hours: number): string {
+  if (hhmm === "") return ""
+  const [h, m] = hhmm.split(":")
+  const newHour = (Number(h) + hours + 24) % 24
+  return `${String(newHour).padStart(2, "0")}:${m}`
+}
+
+/** "09:00" -> "9 am", "14:30" -> "2:30 pm" */
+function clockText(hhmm: string): string {
+  const [h, m] = hhmm.split(":")
+  const hour = Number(h)
+  const suffix = hour >= 12 ? "pm" : "am"
+  const hour12 = hour % 12 === 0 ? 12 : hour % 12
+  return m === "00" ? `${hour12} ${suffix}` : `${hour12}:${m} ${suffix}`
+}
+
+/** "9–11 am PT / 12–2 pm ET" */
+function classTimeText(b: SiteBatch): string {
+  if (!b.startTime || !b.endTime) return "Not set"
+  const offset = HOURS_AHEAD_OF_PT[b.timezone] ?? 0
+  const ptStart = addHours(b.startTime, -offset)
+  const ptEnd = addHours(b.endTime, -offset)
+  const range = (start: string, end: string, zone: string) => {
+    const a = clockText(start)
+    const z = clockText(end)
+    const [aNum, aSuffix] = a.split(" ")
+    // Same am/pm on both sides: "9–11 am"
+    if (aSuffix === z.split(" ")[1]) return `${aNum}–${z} ${zone}`
+    return `${a}–${z} ${zone}`
+  }
+  const pt = range(ptStart, ptEnd, "PT")
+  const et = range(addHours(ptStart, 3), addHours(ptEnd, 3), "ET")
+  const days = b.daysOfWeek.map((d) => d.slice(0, 3)).join(", ")
+  return `${days ? days + " " : ""}${pt} / ${et}`
+}
 
 const DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -56,6 +94,8 @@ type Draft = Omit<SiteBatchInput, "startDate" | "plannedMonth" | "startTime" | "
   plannedMonth: string
   startTime: string
   endTime: string
+  etStartTime: string
+  etEndTime: string
   coachingFee: string
   sessionDates: string
   numberOfSessions: string
@@ -72,6 +112,8 @@ const emptyDraft = (): Draft => ({
   daysOfWeek: [],
   startTime: "",
   endTime: "",
+  etStartTime: "",
+  etEndTime: "",
   timezone: "America/Vancouver",
   numberOfSessions: "",
   sessionHours: "2",
@@ -84,12 +126,18 @@ const emptyDraft = (): Draft => ({
 })
 
 function toDraft(b: SiteBatch): Draft {
+  const offset = HOURS_AHEAD_OF_PT[b.timezone] ?? 0
+  const startTime = addHours(b.startTime ?? "", -offset)
+  const endTime = addHours(b.endTime ?? "", -offset)
   return {
     ...b,
     startDate: b.startDate ?? "",
     plannedMonth: b.plannedMonth ?? "",
-    startTime: b.startTime ?? "",
-    endTime: b.endTime ?? "",
+    startTime,
+    endTime,
+    etStartTime: addHours(startTime, 3),
+    etEndTime: addHours(endTime, 3),
+    timezone: "America/Vancouver",
     coachingFee: b.coachingFee === null ? "" : String(b.coachingFee),
     sessionDates: b.sessionDates.join("\n"),
     numberOfSessions: String(b.numberOfSessions),
@@ -110,7 +158,7 @@ function toInput(d: Draft): SiteBatchInput {
     daysOfWeek: d.daysOfWeek,
     startTime: orNull(d.startTime),
     endTime: orNull(d.endTime),
-    timezone: d.timezone,
+    timezone: "America/Vancouver",
     numberOfSessions: Number(d.numberOfSessions) || 0,
     sessionHours: Number(d.sessionHours) || 0,
     coachingFee: orNull(d.coachingFee) === null ? null : Number(d.coachingFee),
@@ -173,12 +221,24 @@ export function BatchesTab() {
     setFormError(null)
   }
 
+  /** Typing a PT time fills the ET time (+3h); typing ET fills PT (-3h). */
+  function setTime(key: "startTime" | "endTime", zone: "PT" | "ET", value: string) {
+    const etKey = key === "startTime" ? "etStartTime" : "etEndTime"
+    if (zone === "PT") setDraft((d) => ({ ...d, [key]: value, [etKey]: addHours(value, 3) }))
+    else setDraft((d) => ({ ...d, [etKey]: value, [key]: addHours(value, -3) }))
+  }
+
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((d) => ({ ...d, [key]: value }))
 
   async function onSave(e: React.FormEvent) {
     e.preventDefault()
     setSaving(true)
     setFormError(null)
+    if (draft.status === "open" && draft.daysOfWeek.length === 0) {
+      setFormError("Pick the class days before opening registration.")
+      setSaving(false)
+      return
+    }
     try {
       const input = toInput(draft)
       if (editing === "new") await createSiteBatch(input)
@@ -204,6 +264,8 @@ export function BatchesTab() {
       toast(err instanceof Error ? err.message : "Could not delete the batch")
     }
   }
+
+  const timesRequired = draft.status === "open"
 
   return (
     <div className="space-y-4">
@@ -234,6 +296,7 @@ export function BatchesTab() {
                   <TableHead className="px-3">Course</TableHead>
                   <TableHead className="px-3">Batch</TableHead>
                   <TableHead className="px-3">Starts</TableHead>
+                  <TableHead className="px-3">Class time</TableHead>
                   <TableHead className="px-3">Status</TableHead>
                   <TableHead className="px-3">Website</TableHead>
                   <TableHead className="px-3" />
@@ -248,6 +311,7 @@ export function BatchesTab() {
                       <div className="text-xs text-muted-foreground">{b.batchId}</div>
                     </TableCell>
                     <TableCell className="px-3">{startText(b)}</TableCell>
+                    <TableCell className="px-3">{classTimeText(b)}</TableCell>
                     <TableCell className="px-3">{STATUS_LABEL[b.status]}</TableCell>
                     <TableCell className="px-3">
                       <div className="flex flex-wrap gap-1">
@@ -331,21 +395,25 @@ export function BatchesTab() {
                     ))}
                   </div>
                 </Field>
-                <Field label="Class starts">
-                  <Input type="time" value={draft.startTime} onChange={(e) => set("startTime", e.target.value)} />
-                </Field>
-                <Field label="Class ends">
-                  <Input type="time" value={draft.endTime} onChange={(e) => set("endTime", e.target.value)} />
-                </Field>
-                <Field label="Time zone" hint="Times are shown in this zone, Pacific with Eastern alongside.">
-                  <Select value={draft.timezone} onChange={(e) => set("timezone", e.target.value)}>
-                    {ZONES.map((z) => (
-                      <option key={z.value} value={z.value}>
-                        {z.label}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                <div className="grid gap-4 sm:col-span-3 sm:grid-cols-3">
+                  <Field label="Starts (PT)">
+                    <Input type="time" max="20:59" value={draft.startTime} onChange={(e) => setTime("startTime", "PT", e.target.value)} required={timesRequired} />
+                  </Field>
+                  <Field label="Ends (PT)">
+                    <Input type="time" max="21:00" value={draft.endTime} onChange={(e) => setTime("endTime", "PT", e.target.value)} required={timesRequired} />
+                  </Field>
+                </div>
+                <div className="grid gap-4 sm:col-span-3 sm:grid-cols-3">
+                  <Field label="Starts (ET)">
+                    <Input type="time" value={draft.etStartTime} onChange={(e) => setTime("startTime", "ET", e.target.value)} required={timesRequired} />
+                  </Field>
+                  <Field label="Ends (ET)">
+                    <Input type="time" value={draft.etEndTime} onChange={(e) => setTime("endTime", "ET", e.target.value)} required={timesRequired} />
+                  </Field>
+                </div>
+                <p className="text-xs text-muted-foreground sm:col-span-3">
+                  Eastern is always 3 hours ahead of Pacific. Fill either one; the other fills itself.
+                </p>
               </Section>
 
               <Section title="Sessions and fee">
