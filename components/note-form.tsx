@@ -8,7 +8,8 @@ import { Button } from "@/components/ui/button"
 import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { TierPicker } from "@/components/tier-picker"
-import { type ContentTier, DEFAULT_TIERS, updateNote, uploadNote, type Note } from "@/lib/api"
+import { type ContentTier, DEFAULT_TIERS, courseTitle, updateNote, uploadNote, type Course, type Note } from "@/lib/api"
+import { toastSynced } from "@/components/toast"
 
 const MAX_PDF = 25 * 1024 * 1024
 
@@ -19,11 +20,13 @@ const MAX_PDF = 25 * 1024 * 1024
 export function NoteForm({
   lessonId,
   note,
+  liveBatches = [],
   onSaved,
   onCancel,
 }: {
   lessonId?: string
   note?: Note
+  liveBatches?: Course[]
   onSaved: (n: Note) => void
   onCancel?: () => void
 }) {
@@ -33,6 +36,7 @@ export function NoteForm({
   const [description, setDescription] = useState(note?.description ?? "")
   // New notes start on Plus and Premium: only notes tagged Free open without enrolling, even in a free lesson.
   const [tiers, setTiers] = useState<ContentTier[]>(note?.tiers ?? DEFAULT_TIERS.note)
+  const [syncBatches, setSyncBatches] = useState(true)
   const [file, setFile] = useState<File | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -57,11 +61,17 @@ export function NoteForm({
         description: description.trim(),
         tiers,
       }
-      onSaved(
-        editing
-          ? await updateNote(note.id, input)
-          : await uploadNote(lessonId!, { ...input, file: file! })
-      )
+      if (editing) {
+        onSaved(await updateNote(note.id, input))
+      } else {
+        const saved = await uploadNote(lessonId!, {
+          ...input,
+          file: file!,
+          ...(liveBatches.length ? { syncBatches } : {}),
+        })
+        if (saved.syncedCourseIds?.length) toastSynced(saved.syncedCourseIds)
+        onSaved(saved)
+      }
     } catch (err) {
       setError(errMsg(err))
       setSaving(false)
@@ -105,6 +115,16 @@ export function NoteForm({
         </Field>
       )}
       <TierPicker value={tiers} onChange={setTiers} />
+      {!editing && liveBatches.length > 0 && (
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          <input
+            type="checkbox"
+            checked={syncBatches}
+            onChange={(e) => setSyncBatches(e.target.checked)}
+          />
+          Also add to {liveBatches.map(courseTitle).join(", ")}
+        </label>
+      )}
       <ErrorNote error={error} />
       <div className="flex gap-2">
         <Button type="submit" disabled={saving} className="max-sm:flex-1">
