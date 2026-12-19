@@ -228,6 +228,46 @@ export type SiteVisitor = {
 
 export type SiteVisitorList = { total: number; items: SiteVisitor[] }
 
+/** A group batch the public website lists (/upcoming-batches and the course page). Dates YYYY-MM-DD, times HH:MM. */
+export type SiteBatchStatus = "interest" | "open" | "closed"
+export type SiteBatchScheduleType = "weekday" | "weekend" | "tba"
+export type SiteBatchInput = {
+  batchId: string
+  courseSlug: string
+  title: string
+  startDate: string | null
+  plannedMonth: string | null
+  scheduleType: SiteBatchScheduleType
+  daysOfWeek: string[]
+  startTime: string | null
+  endTime: string | null
+  timezone: string
+  numberOfSessions: number
+  sessionHours: number
+  /** CAD; null shows "Ask Vipin" on the website. */
+  coachingFee: number | null
+  sessionDates: string[]
+  showSchedule: boolean
+  status: SiteBatchStatus
+  published: boolean
+  featured: boolean
+}
+export type SiteBatch = SiteBatchInput & { id: string; createdAt: string; updatedAt: string }
+
+/** The announcement bar at the top of every page of the website. "cohorts" names the next open batch. */
+export type SiteBannerInput = {
+  enabled: boolean
+  source: "manual" | "cohorts"
+  badge: string
+  title: string
+  message: string
+  linkLabel: string
+  /** A page of the site ("/upcoming-batches") or a full https:// address; "" = no link. */
+  linkHref: string
+  dismissible: boolean
+}
+export type SiteBanner = SiteBannerInput & { updatedAt: string }
+
 export type SiteVisitorEvent = {
   id: number
   eventType: "pageview" | "click" | "form_submit"
@@ -849,6 +889,19 @@ export const listSiteVisitors = (query: { limit?: number; offset?: number; retur
 
 export const listSiteVisitorEvents = (visitorId: string, limit = 100) =>
   json<SiteVisitorEvent[]>("GET", `/admin/site/visitors/${id(visitorId)}/events`, { query: { limit } })
+
+export const listSiteBatches = async () => (await json<SiteBatch[]>("GET", "/admin/site/batches")) ?? []
+
+export const createSiteBatch = (input: SiteBatchInput) => json<SiteBatch>("POST", "/admin/site/batches", { body: input })
+
+export const updateSiteBatch = (batchId: string, input: SiteBatchInput) =>
+  json<SiteBatch>("PUT", `/admin/site/batches/${id(batchId)}`, { body: input })
+
+export const deleteSiteBatch = (batchId: string) => json<string>("DELETE", `/admin/site/batches/${id(batchId)}`)
+
+export const getSiteBanner = () => json<SiteBanner>("GET", "/admin/site/banner")
+
+export const saveSiteBanner = (input: SiteBannerInput) => json<SiteBanner>("PUT", "/admin/site/banner", { body: input })
 
 /** Students who signed up but were never enrolled in any course, newest sign-up first. */
 export const listNewStudents = async (limit = 50) =>

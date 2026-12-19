@@ -4,6 +4,8 @@ import { Suspense, useEffect, useMemo, useState } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import { AppShell, PageTitle } from "@/components/app-shell"
+import { BannerTab } from "@/components/website/banner-tab"
+import { BatchesTab } from "@/components/website/batches-tab"
 import { FormsLeadsTab, MasterclassLeadsTab } from "@/components/website/leads-table"
 import { WebsiteOverview } from "@/components/website/overview"
 import { PhonesTab } from "@/components/website/phones-table"
@@ -12,11 +14,11 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { getSiteOverview, type SiteLeadKind, type SiteOverview } from "@/lib/api"
 
-type WebsiteTab = "overview" | "masterclass" | "forms" | "phones" | "visitors"
+type WebsiteTab = "overview" | "batches" | "banner" | "masterclass" | "forms" | "phones" | "visitors"
 
 /** The tab the URL asks for; anything unknown opens the overview. */
 function readTab(value: string | null): WebsiteTab {
-  if (value === "masterclass" || value === "forms" || value === "phones" || value === "visitors") return value
+  if (value === "batches" || value === "banner" || value === "masterclass" || value === "forms" || value === "phones" || value === "visitors") return value
   return "overview"
 }
 
@@ -114,7 +116,7 @@ function WebsiteInner() {
 
   return (
     <div className="space-y-6">
-      <PageTitle title="Website" subtitle="Track traffic, leads and visitor journeys from the public website." />
+      <PageTitle title="Website" subtitle="Manage group batches and the top banner, and track traffic, leads and visitor journeys from the public website." />
 
       {error && (
         <Card>
@@ -127,6 +129,8 @@ function WebsiteInner() {
       <Tabs value={tab} onValueChange={onTab}>
         <TabsList className="rail w-full max-w-full justify-start overflow-x-auto sm:w-fit">
           <TabsTrigger value="overview">Overview</TabsTrigger>
+          <TabsTrigger value="batches">Batches</TabsTrigger>
+          <TabsTrigger value="banner">Top banner</TabsTrigger>
           <TabsTrigger value="masterclass">Masterclass</TabsTrigger>
           <TabsTrigger value="forms">Forms</TabsTrigger>
           <TabsTrigger value="phones">Phones</TabsTrigger>
@@ -135,6 +139,14 @@ function WebsiteInner() {
 
         <TabsContent value="overview">
           {loading ? <p className="text-sm text-muted-foreground">Loading…</p> : <WebsiteOverview days={days} onDays={setDays} overview={overview} />}
+        </TabsContent>
+
+        <TabsContent value="batches">
+          <BatchesTab />
+        </TabsContent>
+
+        <TabsContent value="banner">
+          <BannerTab />
         </TabsContent>
 
         <TabsContent value="masterclass">
