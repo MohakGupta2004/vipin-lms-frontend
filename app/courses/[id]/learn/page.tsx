@@ -1,6 +1,6 @@
 "use client"
 
-import { ArrowLeftIcon, ArrowRightIcon, CardsIcon, CaretDownIcon, CaretLeftIcon, CircleNotchIcon, FileTextIcon, InfoIcon, ListBulletsIcon, ListChecksIcon, LockIcon, PlayCircleIcon, SidebarSimpleIcon, SkipForwardIcon, TrophyIcon, XIcon } from "@phosphor-icons/react/dist/ssr"
+import { ArrowLeftIcon, ArrowRightIcon, CardsIcon, CaretDownIcon, CaretLeftIcon, CircleNotchIcon, FileTextIcon, InfoIcon, ListBulletsIcon, LockIcon, PlayCircleIcon, SidebarSimpleIcon, SkipForwardIcon, TrophyIcon, XIcon } from "@phosphor-icons/react/dist/ssr"
 import type { Icon } from "@phosphor-icons/react"
 import Link from "next/link"
 import { useParams, useRouter, useSearchParams } from "next/navigation"
@@ -10,7 +10,6 @@ import { AppShell, errMsg } from "@/components/app-shell"
 import { Brand } from "@/components/brand"
 import { DeckSummary } from "@/components/flashcard-links"
 import { LessonNotes } from "@/components/note-list"
-import { QuizList } from "@/components/quiz-list"
 import { LockHint } from "@/components/tier-badge"
 import { PdfPreview } from "@/components/pdf-preview"
 import { Badge } from "@/components/ui/badge"
@@ -28,13 +27,11 @@ import {
   listCourseVideos,
   listLessons,
   listLiveBatches,
-  listQuizzes,
   setVideoCompletion,
   type Course,
   type FlashcardDeck,
   type Lesson,
   type Note,
-  type Quiz,
   type Tier,
   type Video,
 } from "@/lib/api"
@@ -131,8 +128,6 @@ function Learn() {
     : user.role === "student"
       ? `/learn?course=${id}`
       : `/courses/${id}`
-  // Tests opened here come back to the player, which keeps its own way back.
-  const quizQuery = `from=learn${fromCourse ? `&via=${via === "explore" ? "explore" : "course"}` : ""}`
 
   useEffect(() => {
     if (!valid) return
@@ -330,7 +325,6 @@ function Learn() {
               totalSections={sections.length}
               isOwner={user.role !== "student" && course?.instructorId === user.id}
               liveBatches={liveBatches}
-              quizQuery={quizQuery}
               setNotes={(fn) =>
                 setSections((ss) =>
                   ss.map((s) => (s.lesson.id === section!.lesson.id ? { ...s, lesson: { ...s.lesson, notes: fn(s.lesson.notes ?? []) } } : s))
@@ -572,7 +566,7 @@ function UpNext({ video, sectionTitle, onPlay, onCancel }: { video: Video; secti
   )
 }
 
-type Tab = "content" | "overview" | "notes" | "quizzes" | "flashcards"
+type Tab = "content" | "overview" | "notes" | "flashcards"
 
 function LectureTabs({
   course,
@@ -584,7 +578,6 @@ function LectureTabs({
   totalSections,
   isOwner,
   liveBatches,
-  quizQuery,
   setNotes,
   content,
   next,
@@ -599,7 +592,6 @@ function LectureTabs({
   totalSections: number
   isOwner: boolean
   liveBatches: Course[]
-  quizQuery: string
   /** Updates this lesson's notes after the owner shares, edits or deletes one. */
   setNotes: (fn: (n: Note[]) => Note[]) => void
   content: React.ReactNode
@@ -608,19 +600,10 @@ function LectureTabs({
 }) {
   // "content" is the mobile-only curriculum tab; on large screens the sidebar shows it, so Overview stands in.
   const [tab, setTab] = useState<Tab>("overview")
-  // Keyed by lesson so a stale list never shows after moving to another section.
-  const [loaded, setLoaded] = useState<{ lessonId: string; quizzes: Quiz[] } | null>(null)
-  const quizzes = loaded?.lessonId === lesson.id ? loaded.quizzes : null
   const [preview, setPreview] = useState<Note | null>(null)
   // The course's decks, fetched once the first time the Flashcards tab opens.
   const [decks, setDecks] = useState<FlashcardDeck[] | null>(null)
   const notes = lesson.notes ?? []
-
-  useEffect(() => {
-    listQuizzes(lesson.id)
-      .then((qs) => setLoaded({ lessonId: lesson.id, quizzes: isOwner ? qs : qs.filter((q) => q.status === "published") }))
-      .catch(() => setLoaded({ lessonId: lesson.id, quizzes: [] }))
-  }, [lesson.id, isOwner])
 
   const wantDecks = tab === "flashcards" && decks === null
   useEffect(() => {
@@ -630,12 +613,11 @@ function LectureTabs({
       .catch(() => setDecks([]))
   }, [wantDecks, course.id])
 
-  // Phones get an icon and a short name per tab so all five fit without scrolling sideways.
+  // Phones get an icon and a short name per tab so all four fit without scrolling sideways.
   const tabs: { key: Tab; label: string; short: string; icon: Icon; className?: string }[] = [
     { key: "content", label: "Course content", short: "Lectures", icon: ListBulletsIcon, className: "lg:hidden" },
     { key: "overview", label: "Overview", short: "About", icon: InfoIcon },
     { key: "notes", label: `Notes${notes.length ? ` (${notes.length})` : ""}`, short: "Notes", icon: FileTextIcon },
-    { key: "quizzes", label: `Tests${quizzes?.length ? ` (${quizzes.length})` : ""}`, short: "Tests", icon: ListChecksIcon },
     { key: "flashcards", label: "Flashcards", short: "Cards", icon: CardsIcon },
   ]
   const overviewActive = tab === "overview"
@@ -688,11 +670,11 @@ function LectureTabs({
 
   return (
     <div className="min-h-[70svh] bg-white max-sm:relative max-sm:z-10 max-sm:rounded-t-[22px] max-sm:shadow-[0_-1px_0_rgba(255,255,255,0.06)] phone-landscape:hidden">
-      <div role="tablist" aria-label="Lecture" className="relative grid grid-cols-5 border-b border-border pt-1.5 sm:px-4 sm:pt-0 lg:flex lg:gap-6 lg:px-8">
+      <div role="tablist" aria-label="Lecture" className="relative grid grid-cols-4 border-b border-border pt-1.5 sm:px-4 sm:pt-0 lg:flex lg:gap-6 lg:px-8">
         {/* Phones: one short indicator glides between tabs instead of an underline blinking from tab to tab. */}
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute bottom-[-1px] left-0 flex w-1/5 justify-center transition-transform duration-300 ease-(--ease-drawer) sm:hidden"
+          className="pointer-events-none absolute bottom-[-1px] left-0 flex w-1/4 justify-center transition-transform duration-300 ease-(--ease-drawer) sm:hidden"
           style={{ transform: `translateX(${Math.max(0, tabs.findIndex((t) => t.key === tab)) * 100}%)` }}
         >
           <span className="h-[3px] w-8 rounded-full bg-heading" />
@@ -741,17 +723,6 @@ function LectureTabs({
               liveBatches={liveBatches}
               empty={<Empty>No notes for this lecture.</Empty>}
             />
-          </div>
-        )}
-        {tab === "quizzes" && (
-          <div className="max-w-3xl space-y-3">
-            {quizzes === null && (
-              <p className="flex items-center gap-2 text-sm text-gray-500">
-                <CircleNotchIcon className="size-4 animate-spin" /> Loading…
-              </p>
-            )}
-            {quizzes?.length === 0 && <Empty>No tests for this lecture.</Empty>}
-            {quizzes && <QuizList quizzes={quizzes} tier={course.tier ?? "free"} owner={isOwner} linkQuery={quizQuery} />}
           </div>
         )}
         {tab === "flashcards" && (

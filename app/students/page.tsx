@@ -591,7 +591,6 @@ function StudentPanel({ studentId, courseId, backHref }: { studentId: string; co
                       <p className="truncate text-[15px] text-heading">{a.quizTitle}</p>
                       <p className="mt-0.5 truncate text-xs text-muted-foreground">
                         {QUIZ_TYPE_LABEL[a.quizType]} · {a.courseTitle}
-                        {a.lessonTitle && ` · ${a.lessonTitle}`}
                       </p>
                     </TableCell>
                     <TableCell className="tnum text-heading">

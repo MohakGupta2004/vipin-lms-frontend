@@ -17,7 +17,7 @@ const meta = (q: Quiz) => {
 }
 
 /**
- * Test rows in two sections, Mock tests and Practice tests. Once there is any test both sections
+ * Test rows in two sections, Practice tests and Mock tests. Once there is any test both sections
  * show, each with its own empty state; with none at all the caller shows its own empty message.
  * Locked tests (not enrolled, or on a lower tier) show but can't be opened; `tier` is the viewer's tier in the
  * course. The owner sees each test's tiers.
@@ -37,7 +37,7 @@ export function QuizList({
   inset?: boolean
 }) {
   if (quizzes.length === 0) return null
-  const groups = (["mock_test", "practice"] as const).map((t) => ({
+  const groups = (["practice", "mock_test"] as const).map((t) => ({
     label: QUIZ_TYPE_PLURAL[t],
     items: quizzes.filter((q) => q.type === t),
   }))

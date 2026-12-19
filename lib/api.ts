@@ -437,7 +437,6 @@ export type Question = {
 export type Quiz = {
   id: string
   courseId: string
-  lessonId: string
   createdBy: string
   title: string
   description: string
@@ -554,7 +553,6 @@ export const isPractice = (q: Pick<Quiz, "type">) => q.type === "practice"
 /** A quiz in one of my courses (GET /me/quizzes), with how I did. */
 export type MyQuiz = Quiz & {
   courseTitle: string
-  lessonTitle: string
   attemptCount: number
   /** Mock tests only: best score in percent. */
   bestPercent: number | null
@@ -638,7 +636,6 @@ export type StudentAttempt = {
   quizType: QuizType
   courseId: string
   courseTitle: string
-  lessonTitle: string
   score: number
   total: number
   percent: number
@@ -1232,11 +1229,11 @@ export const createPost = (input: { courseId: string; content: string; links?: s
 export const deletePost = (postId: string) => json<string>("DELETE", `/posts/${id(postId)}`)
 
 // ── quizzes ─────────────────────────────────────────────────────────────────
-export const listQuizzes = async (lessonId: string, type?: QuizType) =>
-  (await json<Quiz[]>("GET", `/lessons/${id(lessonId)}/quizzes`, { query: { type } })) ?? []
+export const listQuizzes = async (courseId: string, type?: QuizType) =>
+  (await json<Quiz[]>("GET", `/courses/${id(courseId)}/quizzes`, { query: { type } })) ?? []
 
 export const createQuiz = (
-  lessonId: string,
+  courseId: string,
   input: {
     title: string
     type?: QuizType
@@ -1250,7 +1247,7 @@ export const createQuiz = (
     syncBatches?: boolean
     questions: NewQuestion[]
   }
-) => json<Quiz>("POST", `/lessons/${id(lessonId)}/quizzes`, { body: input })
+) => json<Quiz>("POST", `/courses/${id(courseId)}/quizzes`, { body: input })
 
 export const updateQuiz = (
   quizId: string,

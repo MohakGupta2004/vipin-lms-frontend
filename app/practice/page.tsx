@@ -166,7 +166,7 @@ function QuizRow({ quiz: q }: { quiz: MyQuiz }) {
   const isMock = q.type === "mock_test"
   const tried = q.attemptCount > 0
   const time = isMock ? (q.timeLimitSec ? `${Math.round(q.timeLimitSec / 60) || 1} min` : "Untimed") : "Self-paced"
-  const meta = [q.lessonTitle, `${q.questionCount} questions`, time, isMock && q.passPercent !== null ? `Pass ${q.passPercent}%` : null]
+  const meta = [q.courseTitle, `${q.questionCount} questions`, time, isMock && q.passPercent !== null ? `Pass ${q.passPercent}%` : null]
     .filter(Boolean)
     .join(" · ")
 
