@@ -490,6 +490,9 @@ function CourseContent({
                                 <span className={cn("block text-[15px] leading-snug [overflow-wrap:anywhere] text-heading sm:text-sm", active && "font-semibold text-primary")}>
                                   {n}. {videoTitle(v.title)}
                                 </span>
+                                {v.description && (
+                                  <span className="mt-0.5 line-clamp-2 block text-xs leading-snug [overflow-wrap:anywhere] text-muted-foreground">{v.description}</span>
+                                )}
                                 <span className={cn("mt-1 flex items-center gap-1.5 text-xs", active ? "font-medium text-primary" : "text-muted-foreground")}>
                                   {active ? <span aria-hidden className="eq"><i /><i /><i /></span> : <PlayCircleIcon className="size-3.5" />}
                                   {active ? "Now playing" : "Video"}

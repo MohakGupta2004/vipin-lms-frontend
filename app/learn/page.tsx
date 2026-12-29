@@ -218,6 +218,7 @@ function LectureRow({ video, n }: { video: MyVideo; n: number }) {
       <StatusMark state={state} />
       <div className="min-w-0 flex-1">
         <p className={cn("line-clamp-2 text-[15px] leading-snug font-medium [overflow-wrap:anywhere] text-heading sm:line-clamp-1 sm:font-normal", state === "done" && "text-gray-500")}>{videoTitle(video.title)}</p>
+        {video.description && <p className="mt-0.5 line-clamp-2 text-[13px] leading-snug [overflow-wrap:anywhere] text-muted-foreground">{video.description}</p>}
         <p
           className={cn(
             "tnum mt-1 text-[13px] sm:hidden",
