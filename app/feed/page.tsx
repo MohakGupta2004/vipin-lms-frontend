@@ -487,12 +487,15 @@ const DONE_TEXT = "md:text-[#248A3D]"
  * title has no initials to speak of: a short one is its own code ("IFC"), a long one gives its first letters.
  */
 function courseName(title: string) {
+  // A number at the end (before any bracket) tells two parts of one course apart: "CSE-1" and "CSE-2".
+  const numberMatch = title.match(/\b(\d{1,2})\s*(\([^)]*\))?\s*$/)
+  const suffix = numberMatch ? `-${numberMatch[1]}` : ""
   const m = title.match(/^(.*?)\s*\(\s*([A-Za-z0-9&]{2,6})\s*\)\s*$/)
-  if (m && m[1]) return { code: m[2].toUpperCase(), name: m[1] }
+  if (m && m[1]) return { code: m[2].toUpperCase() + suffix, name: m[1] }
   const words = title.split(/\s+/).filter((w) => /^[A-Za-z0-9]/.test(w))
   if (words.length === 1) return { code: (words[0].length <= 6 ? words[0] : words[0].slice(0, 3)).toUpperCase(), name: title }
   const initials = words.slice(0, 3).map((w) => w[0].toUpperCase()).join("")
-  return { code: initials || "•", name: title }
+  return { code: initials ? initials + suffix : "•", name: title }
 }
 
 /* Cover tones: soft paper colours, each with its own deep ink for the code, status and progress line, so a shelf of

@@ -962,6 +962,11 @@ export function VideoList({ videos, tier, linkQuery }: { videos: Video[]; tier?:
                         <span className="line-clamp-2 block text-sm font-semibold break-words text-heading">
                           {v.title}
                         </span>
+                        {v.description && (
+                          <span className="my-0.5 line-clamp-2 block text-[13px] leading-snug [overflow-wrap:anywhere] text-gray-600">
+                            {v.description}
+                          </span>
+                        )}
                         <span className="text-xs text-muted-foreground">
                           Video lecture
                         </span>
