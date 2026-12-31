@@ -11,12 +11,17 @@ import { joinEmailsForPaste } from "@/lib/emails"
 
 const LIMIT = 50
 
+/** The most students the server returns in one request. */
+const COPY_LIMIT = 200
+
 /** What each view is called, and what it says when it finds nobody. */
 const VIEW_TITLE: Record<PeopleView, string> = {
   new: "New sign-ups",
   never_logged_in: "Signed up, never logged in",
   not_enrolled: "Logged in, not enrolled",
   recently_enrolled: "Recently enrolled",
+  all: "All students",
+  verified: "Verified students",
 }
 
 const VIEW_EMPTY: Record<PeopleView, string> = {
@@ -24,6 +29,8 @@ const VIEW_EMPTY: Record<PeopleView, string> = {
   never_logged_in: "Every student has logged in at least once.",
   not_enrolled: "Every student has joined a course.",
   recently_enrolled: "No students joined a course in this window.",
+  all: "No students yet.",
+  verified: "No students have verified their email yet.",
 }
 
 /** One view of the students, as the admin sees them. */
@@ -64,7 +71,7 @@ export function PeopleTable({ view, days }: { view: PeopleView; days: number }) 
       <CardHeader className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>{VIEW_TITLE[view]}</CardTitle>
-          <CopyEmailsButton people={people} />
+          <CopyEmailsButton view={view} days={days} disabled={total === 0} />
         </div>
         {total > 0 && <p className="text-sm text-muted-foreground">{total} students</p>}
       </CardHeader>
@@ -172,30 +179,47 @@ function PersonRow({ person }: { person: Person }) {
   )
 }
 
-/** Copies the emails of the list on screen, so they can be pasted into an email. */
-function CopyEmailsButton({ people }: { people: Person[] }) {
+/** Every email in a view, not only the page on screen. */
+async function getAllEmails(view: PeopleView, days: number) {
+  const emails: string[] = []
+  let offset = 0
+  while (true) {
+    const list = await listPeople({ view, days, limit: COPY_LIMIT, offset })
+    for (const person of list.items) {
+      if (person.email) emails.push(person.email)
+    }
+    offset += list.items.length
+    if (list.items.length === 0 || offset >= list.total) return emails
+  }
+}
+
+/** Copies the emails of everyone in the view, so they can be pasted into an email. */
+function CopyEmailsButton({ view, days, disabled }: { view: PeopleView; days: number; disabled: boolean }) {
   const [copied, setCopied] = useState<number | null>(null)
+  const [copying, setCopying] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   async function onCopy() {
+    setCopied(null)
     setError(null)
-    const emails: string[] = []
-    for (const person of people) {
-      if (person.email) emails.push(person.email)
-    }
-    if (emails.length === 0) return
+    setCopying(true)
     try {
-      await navigator.clipboard.writeText(joinEmailsForPaste(emails))
-      setCopied(emails.length)
+      const emails = await getAllEmails(view, days)
+      if (emails.length > 0) {
+        await navigator.clipboard.writeText(joinEmailsForPaste(emails))
+        setCopied(emails.length)
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not copy emails")
+    } finally {
+      setCopying(false)
     }
   }
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button type="button" size="sm" variant="outline" onClick={onCopy} disabled={people.length === 0}>
-        Copy emails
+      <Button type="button" size="sm" variant="outline" onClick={onCopy} disabled={disabled || copying}>
+        {copying ? "Copying…" : "Copy all emails"}
       </Button>
       {copied !== null && <p className="text-xs text-muted-foreground">Copied {copied} emails</p>}
       {error && <p className="text-xs text-red-600">{error}</p>}

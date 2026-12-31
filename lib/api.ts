@@ -70,7 +70,7 @@ export type UserSummary = Pick<User, "id" | "firstName" | "lastName" | "email" |
 }
 
 /** What the admin's people list shows: sign-ups, students who never logged in, and the like. */
-export type PeopleView = "new" | "never_logged_in" | "not_enrolled" | "recently_enrolled"
+export type PeopleView = "new" | "never_logged_in" | "not_enrolled" | "recently_enrolled" | "verified" | "all"
 
 /** One enrollment of a person. */
 export type PersonEnrollment = {

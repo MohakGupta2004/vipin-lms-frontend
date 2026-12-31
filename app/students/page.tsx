@@ -65,6 +65,8 @@ type PageView = PeopleView | "progress"
 
 const VIEWS: { value: PageView; label: string; usesDays: boolean }[] = [
   { value: "progress", label: "Progress", usesDays: false },
+  { value: "all", label: "All students", usesDays: false },
+  { value: "verified", label: "Verified students", usesDays: false },
   { value: "new", label: "New sign-ups", usesDays: true },
   { value: "never_logged_in", label: "Signed up, never logged in", usesDays: false },
   { value: "not_enrolled", label: "Logged in, not enrolled", usesDays: false },
@@ -83,6 +85,8 @@ const VIEW_SUBTITLE: Record<PeopleView, string> = {
   never_logged_in: "Students who signed up but never logged in again.",
   not_enrolled: "Students who logged in but have not joined a course.",
   recently_enrolled: "Students who joined a course recently.",
+  all: "Every student account. Copy all their emails in one click.",
+  verified: "Students who verified their email address.",
 }
 
 function readView(value: string | null): PageView {
